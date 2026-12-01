@@ -174,7 +174,7 @@ async function submit() {
     catch (e) { $('#err').textContent = (e && e.message) || 'Could not look up that flight. Try again, or enter the route instead.'; btn.disabled = false; btn.textContent = 'Find my seat'; return; }
     btn.disabled = false; btn.textContent = 'Find my seat';
     if (data.legs.length > 1) {
-      $('#legs').innerHTML = '<span class="try">This flight has more than one leg. Pick yours:</span> ' + data.legs.map((l, i) => `<button type="button" class="pill" data-leg="${i}">${esc(l.from.iata || l.from.icao)} to ${esc(l.to.iata || l.to.icao)}</button>`).join('');
+      $('#legs').innerHTML = '<span class="try">This flight has more than one leg. Pick yours:</span> ' + data.legs.map((l, i) => `<button type="button" class="pill" data-leg="${i}">${esc(l.from.iata || l.from.icao)} to ${esc(l.to.iata || l.to.icao)}${l.depLocal ? ' · ' + esc(l.depLocal.slice(5, 16).replace(' ', ', ')) : ''}</button>`).join('');
       $('#legs').onclick = e => { const b = e.target.closest('[data-leg]'); if (b && useLeg(data.legs[+b.dataset.leg], num)) submit2(); };
       return;
     }

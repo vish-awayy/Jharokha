@@ -5,6 +5,12 @@
 const HOST = 'aerodatabox.p.rapidapi.com';
 
 const iso = s => (typeof s === 'string' ? s.trim().replace(' ', 'T') : null);
+const pickLocal = (side, kind) => {
+  if (!side) return null;
+  const v = side[kind];
+  if (v && typeof v === 'object') return typeof v.local === 'string' ? v.local.trim() : null;
+  return typeof side[kind + 'Local'] === 'string' ? side[kind + 'Local'].trim() : null;
+};
 const pickTime = (side, kind) => {
   if (!side) return null;
   const v = side[kind];
@@ -33,6 +39,7 @@ function normalise(data) {
     status: f.status || null,
     from: airport(f.departure),
     to: airport(f.arrival),
+    depLocal: pickLocal(f.departure, 'scheduledTime'),
     depUtc: pickTime(f.departure, 'scheduledTime'),
     arrUtc: pickTime(f.arrival, 'scheduledTime'),
     depRevisedUtc: pickTime(f.departure, 'revisedTime'),
@@ -56,7 +63,10 @@ async function handler(req, res) {
     if (r.status === 204 || r.status === 404) return res.status(404).json({ error: `We could not find ${number} on ${date}. Check the number and the local departure date.` });
     if (r.status === 429) return res.status(429).json({ error: 'Too many lookups right now. Try again in a minute.' });
     if (!r.ok) return res.status(502).json({ error: 'The flight data service did not answer. Try again shortly.' });
-    const legs = normalise(await r.json());
+    const all = normalise(await r.json());
+    // The service matches the date at either end of the trip. Keep the flights that depart on the chosen local date.
+    const sameDay = all.filter(l => l.depLocal && l.depLocal.slice(0, 10) === date);
+    const legs = sameDay.length ? sameDay : all;
     if (!legs.length) return res.status(404).json({ error: `No schedule found for ${number} on ${date}.` });
     res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
     return res.status(200).json({ number, date, legs });
