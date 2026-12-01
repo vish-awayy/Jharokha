@@ -42,8 +42,9 @@ function fillForm() {
   for (const k of ['o', 'd']) { const a = apOf(state[k]); $('#' + k).value = a ? a.code : ''; $('#' + k + '-city').textContent = a ? a.city : ''; }
   $('#date').value = state.date; $('#fdate').value = state.date; $('#time').value = state.time; $('#ac').value = state.ac; $('#fnum').value = state.fnum;
   $('#fn-fields').classList.toggle('hidden', state.useRoute); $('#route-fields').classList.toggle('hidden', !state.useRoute);
-  $('#toggle-route').textContent = state.useRoute ? 'I have a flight number' : 'No flight number? Enter the route instead';
-  document.querySelectorAll('.pill[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === state.mode));
+  $('#toggle-route').textContent = state.useRoute ? 'Use a flight number instead' : 'No flight number? Enter the route';
+  renderRecent();
+  document.querySelectorAll('#modes [data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === state.mode));
 }
 fillForm();
 function autocomplete(k) {
@@ -74,13 +75,14 @@ $('#swap').addEventListener('click', () => { [state.o, state.d] = [state.d, stat
 $('#date').addEventListener('change', e => state.date = e.target.value || tomorrow);
 $('#fdate').addEventListener('change', e => state.date = e.target.value || tomorrow);
 $('#fnum').addEventListener('input', e => { state.fnum = e.target.value.toUpperCase(); $('#err').textContent = ''; });
-$('#fnum').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
 $('#toggle-route').addEventListener('click', () => { state.useRoute = !state.useRoute; $('#err').textContent = ''; $('#legs').innerHTML = ''; fillForm(); });
 $('#time').addEventListener('change', e => state.time = e.target.value || '12:00');
 $('#ac').addEventListener('change', e => state.ac = e.target.value);
-document.querySelectorAll('.pill[data-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; fillForm(); }));
+document.querySelectorAll('#modes [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+function setMode(m) { state.mode = m; fillForm(); store.set('form', Object.assign(store.get('form') || {}, { mode: m })); if (run) { run = compute(state.delay); base = compute(0); state.minute = startMinute(run); renderResult(); } }
+// Open the scrubber on the moment that matters, else the first daylight minute
+function startMinute(r) { if (r.pick.at != null) return r.pick.at; const i = r.pts.findIndex(p => p.up); return i >= 0 ? i : Math.min(30, r.mins); }
 $('#try').addEventListener('click', e => { const i = e.target.dataset.ex; if (i == null) return; const x = EXAMPLES[+i]; Object.assign(state, { o: x.o, d: x.d, time: x.time, ac: x.ac, useRoute: true }); fillForm(); });
-$('#go').addEventListener('click', () => submit());
 $('#form').addEventListener('submit', e => { e.preventDefault(); submit(); });
 
 // idle sky on the search screen: a slow dusk breathing
@@ -102,7 +104,7 @@ function compute(delay) {
     dep = localToUtc(state.date, state.time, o.tz) + delay * 6e4;
   }
   const pts = simulate(o, d, dep, mins, ac), a = analyse(pts), ev = events(pts);
-  return { o, d, ac, mins, dep, pts, a, ev, pick: pick(state.mode, a, ac, ev, o, d) };
+  return { o, d, ac, mins, dep, pts, a, ev, pick: pick(state.mode, a, ac, ev, o, d, mins) };
 }
 // Turn an API airport into our airport shape, borrowing runway data when we have it
 function apFromApi(x) {
@@ -128,37 +130,38 @@ function useLeg(leg, number) {
   state.flight = { o, d, ac: acFromModel(leg.aircraft), mins: Math.round((arr - dep) / 6e4), dep, number: leg.number || number, airline: leg.airline, late: isNaN(depR) ? 0 : Math.round((depR - depS) / 6e4), aircraftKnown: !!leg.aircraft };
   return true;
 }
-function pick(mode, a, ac, ev, o, d) {
-  let s, why = '', note = '';
+// Which airport's clock to use for a moment: the nearer end of the flight
+function zoneFor(i, mins, o, d) { return i < mins / 2 ? o : d; }
+function when(e, mins, o, d) { const z = zoneFor(e.p.i, mins, o, d); return `${fmtTime(e.p.t, z.tz)} ${z.city} time`; }
+const cap = s => s[0].toUpperCase() + s.slice(1);
+function pick(mode, a, ac, ev, o, d, mins) {
+  let s, why = '', note = '', warn = false, at = null;
   const evSide = e => { const w = where(e.p.rel); return w === 'left' ? 'L' : w === 'right' ? 'R' : null; };
   const shade = () => {
     s = a.shadeSide === 'either' ? 'L' : a.shadeSide;
     const ds = s === 'L' ? a.directL : a.directR, dn = s === 'L' ? a.directR : a.directL;
-    const lowN = s === 'L' ? a.lowR : a.lowL, lowS = s === 'L' ? a.lowL : a.lowR;
-    if (a.day === 0) why = 'It is dark the whole way, so the sun is not a factor.';
-    else if (a.shadeSide === 'either') why = 'The sun splits almost evenly, so either side works.';
-    else if (dn > ds * 1.25 + 5) why = `The other side gets ${hm(dn)} of direct sun. You get ${ds ? hm(ds) : 'none'}.`;
-    else why = `Both sides see some sun, but the other side gets it ${lowN > lowS ? 'low and straight in' : 'harder'}${a.climb[other(s)] > a.climb[s] || a.descent[other(s)] > a.descent[s] ? ', including when shades must stay up' : ''}.`;
+    if (a.day === 0) why = 'Dark the whole way. Either side works.';
+    else if (a.shadeSide === 'either') why = 'The sun splits evenly. Either side works.';
+    else if (dn > ds * 1.25 + 5) why = `${hm(dn)} of direct sun on the other side. ${ds ? hm(ds) : 'None'} on yours.`;
+    else why = 'Both sides see sun, but yours gets the gentler kind.';
   };
   if (mode === 'best') {
-    const north = a.auroraL >= a.auroraR ? 'L' : 'R';
     const sideEv = ev.find(e => evSide(e));
     const land = NOTES.filter(n => n.ap === d.code && n.when === 'arr' && (n.side === 'L' || n.side === 'R') && (n.rw ? n.rw === d.def : n.fromWest ? o.lon < 135 : false));
-    if (sideEv) { s = evSide(sideEv); why = `Best moment: the ${sideEv.kind} at ${fmtTime(sideEv.p.t, o.tz)} ${o.code} time, right outside your window.`; }
-    else if (a.auroraMins >= 40) { s = north; why = `Best moment: ${hm(a.auroraMins)} of dark northern sky. If the aurora is out tonight, it will be on your side.`; }
-    else if (a.goldL + a.goldR >= 6) { s = a.goldL >= a.goldR ? 'L' : 'R'; why = `Best moment: low golden light on your side for about ${hm(Math.max(a.goldL, a.goldR))}.`; }
-    else if (land.length) { s = land[0].side; why = `Best moment: the landing. ${land[0].text.replace(/^(Left|Right) side: /, '')}`; }
-    else if (ev.length) { shade(); why = `The ${ev[0].kind} at ${fmtTime(ev[0].p.t, o.tz)} happens ${where(ev[0].p.rel)} the plane, so both sides see it. You get the shadier side.`; }
-    else { shade(); why = 'No sunrise or sunset on this flight, so you get the side with less sun. ' + why; }
+    if (sideEv) { s = evSide(sideEv); at = sideEv.p.i; why = `${cap(sideEv.kind)} on your side at ${when(sideEv, mins, o, d)}.`; }
+    else if (a.auroraMins >= 40) { s = a.auroraL >= a.auroraR ? 'L' : 'R'; why = `${hm(a.auroraMins)} of dark northern sky on your side. Aurora if it's a strong night.`; }
+    else if (a.goldL + a.goldR >= 6) { s = a.goldL >= a.goldR ? 'L' : 'R'; why = `Golden light on your side for ${hm(Math.max(a.goldL, a.goldR))}.`; }
+    else if (land.length) { s = land[0].side; at = Math.max(0, mins - 8); why = `Best for the landing: ${land[0].text.replace(/^(Left|Right) side: /, '')}`; }
+    else if (ev.length) { shade(); at = ev[0].p.i; why = `${cap(ev[0].kind)} at ${when(ev[0], mins, o, d)}, ${where(ev[0].p.rel)} the plane, so both sides see it. You get the shadier one.`; }
+    else { shade(); why = 'No sunrise or sunset on this flight. ' + why; }
     const mine = s === 'L' ? a.directL : a.directR, theirs = s === 'L' ? a.directR : a.directL;
-    if (mine > theirs + 20) note = 'Heads-up: this side also gets more direct sun. Pick "Keep the sun off me" if comfort matters more.';
+    if (mine > theirs + 20) warn = true;
   }
-  else if (mode === 'golden' && a.goldL + a.goldR >= 4) { s = a.goldL >= a.goldR ? 'L' : 'R'; why = `Low golden sun sits on your side for about ${hm(s === 'L' ? a.goldL : a.goldR)}.`; }
-  else if (mode === 'glory' && a.gloryL + a.gloryR >= 10) { s = a.gloryL >= a.gloryR ? 'L' : 'R'; why = `The sun stays on the far side, so look down at the plane's shadow on the clouds for a ring of colour.`; }
-  else if (mode === 'aurora' && a.auroraMins >= 20) { s = a.auroraL >= a.auroraR ? 'L' : 'R'; why = `${hm(a.auroraMins)} of dark sky up north, on your side. It still needs a strong aurora night.`; }
-  else { if (mode !== 'shade') note = { golden: 'No sunrise or sunset on this flight, so here is the shade pick.', glory: 'The sun is too low for a glory, so here is the shade pick.', aurora: 'Not enough dark northern sky for an aurora, so here is the shade pick.' }[mode]; shade(); }
+  else if (mode === 'golden' && a.goldL + a.goldR >= 4) { s = a.goldL >= a.goldR ? 'L' : 'R'; const e = ev.find(x => evSide(x) === s); if (e) at = e.p.i; why = e ? `${cap(e.kind)} on your side at ${when(e, mins, o, d)}.` : `Golden light on your side for ${hm(s === 'L' ? a.goldL : a.goldR)}.`; }
+  else if (mode === 'aurora' && a.auroraMins >= 20) { s = a.auroraL >= a.auroraR ? 'L' : 'R'; why = `${hm(a.auroraMins)} of dark northern sky on your side. It still needs a strong aurora night.`; }
+  else { if (mode !== 'shade') note = { golden: 'No sunrise or sunset on this flight, so this is the shade pick.', aurora: 'Too little dark northern sky for an aurora, so this is the shade pick.', glory: 'Showing the shade pick.' }[mode] || ''; shade(); }
   const letters = ac.layout.replace(/ /g, ''), letter = s === 'L' ? letters[0] : letters[letters.length - 1];
-  return { s, letter, row: Math.max(4, ac.wing[0] - 4), why, note };
+  return { s, letter, row: Math.max(4, ac.wing[0] - 4), why, note, warn, at };
 }
 
 // ---------------- result screen ----------------
@@ -185,45 +188,77 @@ async function submit() {
 function submit2() {
   const r = compute(0);
   if (!r) { $('#err').textContent = 'Choose two different airports from the list.'; return; }
-  state.delay = 0; run = r; base = r; state.minute = Math.min(30, r.mins);
+  state.delay = 0; run = r; base = r; state.minute = startMinute(r);
   store.set('form', { o: state.o, d: state.d, date: state.date, time: state.time, ac: state.ac, mode: state.mode, fnum: state.fnum, useRoute: state.useRoute });
+  if (state.flight && !state.useRoute) addRecent({ fnum: state.fnum, date: state.date, label: `${state.flight.number} · ${state.flight.o.code} to ${state.flight.d.code}` });
+  state.wind = 'unknown'; state.windAuto = null;
   stopIdle(); $('#s-search').classList.add('hidden'); $('#s-result').classList.remove('hidden'); window.scrollTo(0, 0);
-  renderResult();
+  renderResult(); fetchWind();
 }
+// Recent flight searches, kept only in this browser
+function getRecent() { return store.get('recent') || []; }
+function addRecent(r) { const list = getRecent().filter(x => !(x.fnum === r.fnum && x.date === r.date)); list.unshift(r); store.set('recent', list.slice(0, 4)); }
+function renderRecent() {
+  const list = state.useRoute ? [] : getRecent();
+  $('#recent').innerHTML = list.map((r, i) => `<button type="button" data-r="${i}">${esc(r.label)} · ${esc(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(r.date + 'T12:00Z')))}</button>`).join('');
+}
+$('#recent').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = getRecent()[+b.dataset.r]; state.fnum = r.fnum; state.date = r.date; fillForm(); submit(); });
+// Wind forecast at the arrival airport and hour (Open-Meteo, no key needed)
+async function fetchWind() {
+  const r = run; if (!r || !r.d.rw) return;
+  const arr = r.dep + r.mins * 6e4, days = (arr - Date.now()) / 864e5;
+  if (days < -0.1 || days > 15) return;
+  const day = new Date(arr).toISOString().slice(0, 10);
+  try {
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${r.d.lat.toFixed(3)}&longitude=${r.d.lon.toFixed(3)}&hourly=wind_speed_10m,wind_direction_10m&wind_speed_unit=kmh&timezone=GMT&start_date=${day}&end_date=${day}`;
+    const j = await (await fetch(u)).json(), hr = new Date(arr).getUTCHours();
+    const kmh = j.hourly.wind_speed_10m[hr], deg = j.hourly.wind_direction_10m[hr];
+    if (typeof kmh !== 'number' || typeof deg !== 'number' || run !== r) return;
+    state.windAuto = { kmh: Math.round(kmh), deg: Math.round(deg) }; renderTiles();
+  } catch (e) { /* forecast is optional */ }
+}
+const compass = d => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
+function windFrom() { if (state.wind !== 'unknown') return +state.wind; if (state.windAuto && state.windAuto.kmh >= 8) return state.windAuto.deg; return null; }
 $('#back').addEventListener('click', () => { stopPlay(); $('#s-result').classList.add('hidden'); $('#s-search').classList.remove('hidden'); fillForm(); startIdle(); });
 function renderResult() {
-  const { o, d, pick: p, a, ac, mins, dep } = run;
+  const { o, d, pick: p, ac, dep } = run;
   const date = new Intl.DateTimeFormat('en-GB', { timeZone: o.tz, day: 'numeric', month: 'short' }).format(new Date(dep));
   const f = state.flight && !state.useRoute ? state.flight : null;
-  $('#routeline').innerHTML = `${f ? esc(f.number) + ' · ' : ''}${o.code} to ${d.code} <span>· ${esc(date)} · ${fmtTime(dep, o.tz)} · ${esc(ac.name)}${f && f.late > 0 ? ` · running ${hm(f.late)} late` : ''}</span>`;
+  $('#rl1').textContent = `${f ? f.number + ' · ' : ''}${o.code} → ${d.code}`;
+  $('#rl2').textContent = `${date} · ${fmtTime(dep, o.tz)} · ${ac.name}${f && f.late > 0 ? ` · ${hm(f.late)} late` : ''}`;
   $('#seat').innerHTML = `<small>Sit in</small>${p.row}${p.letter}`;
-  $('#side').textContent = `${sideWord(p.s)[0].toUpperCase() + sideWord(p.s).slice(1)} window, just ahead of the wing.`;
+  const letters = ac.layout.replace(/ /g, ''), L = p.s === 'L' ? letters[0] : letters[letters.length - 1];
+  $('#side').innerHTML = `${cap(sideWord(p.s))} window, ahead of the wing.<span class="backup" style="display:block">Backup: any ${L} seat outside rows ${ac.wing[0]} to ${ac.wing[1]}.</span>`;
   $('#why').textContent = p.why + (p.note ? ' ' + p.note : '');
-  renderTiles(); renderNow();
+  $('#chiprow').innerHTML = (p.warn ? '<button type="button" class="chip2" id="warnchip">More sun on this side. Switch to Shade</button>' : '') + (f && !f.aircraftKnown ? '<span class="chip2" style="cursor:default">Aircraft not confirmed yet</span>' : '');
+  const w = $('#warnchip'); if (w) w.addEventListener('click', () => setMode('shade'));
+  fillForm(); renderTiles(); renderNow();
 }
 function strip(n = 20) { return 'linear-gradient(90deg,' + Array.from({ length: n + 1 }, (_, k) => skyMid(run.pts[Math.round(k / n * (run.pts.length - 1))].el) + ` ${k / n * 100}%`).join(',') + ')'; }
 function tzShift() { let h = (tzOffset(run.dep, run.d.tz) - tzOffset(run.dep, run.o.tz)) / 36e5; if (h > 12) h -= 24; if (h < -12) h += 24; return h; }
 function renderTiles() {
   const { a, ev, d, ac, pick: p, mins, o } = run;
   const mine = p.s === 'L' ? a.directL : a.directR, theirs = p.s === 'L' ? a.directR : a.directL;
-  const first = a.day >= mins && mins > 300 ? { k: 'Endless day', v: 'All flight', s: 'The sun never sets on this one.' }
-    : ev.length ? { k: ev[0].kind === 'sunset' ? 'Sunset' : 'Sunrise', v: fmtTime(ev[0].p.t, o.tz), s: `${o.code} time · ${where(ev[0].p.rel) === 'ahead' || where(ev[0].p.rel) === 'behind' ? where(ev[0].p.rel) + ' the plane' : 'on the ' + where(ev[0].p.rel)}` }
-    : { k: 'In the sky', v: a.day ? 'Daylight' : 'Night', s: 'No sunrise or sunset on this flight.' };
-  const notes = NOTES.filter(n => n.ap === d.code && n.when === 'arr');
-  const land = d.def ? { v: `Runway ${d.def}`, s: 'Usually. Check with the wind.' } : notes.length ? { v: 'Wind decides', s: `${notes.length} view tip${notes.length > 1 ? 's' : ''} for ${d.city}` } : { v: d.rw ? 'Wind decides' : 'No data yet', s: d.rw ? 'See which way you land' : `${d.code} runways coming soon` };
+  const e0 = ev[0], z0 = e0 ? zoneFor(e0.p.i, mins, o, d) : null;
+  const first = a.day >= mins && mins > 300 ? { k: 'Endless day', v: 'All flight', s: 'The sun never sets' }
+    : e0 ? { k: cap(e0.kind), v: fmtTime(e0.p.t, z0.tz), s: `${z0.city} time · ${where(e0.p.rel) === 'ahead' || where(e0.p.rel) === 'behind' ? where(e0.p.rel) : where(e0.p.rel) + ' side'}` }
+    : { k: 'In the sky', v: a.day ? 'Daylight' : 'Night', s: 'No sunrise or sunset' };
+  let land;
+  const wf = windFrom();
+  if (!d.rw) land = { v: 'No data yet', s: `${d.code} coming soon` };
+  else if (wf != null) { const b = landingDir(d, wf), n = NOTES.find(x => x.ap === d.code && x.when === 'arr' && x.rw === b.id && x.side !== 'either'); land = { v: `Runway ${b.id}`, s: n ? `${sideWord(n.side) === 'left' ? 'Left' : 'Right'} side for the view` : `Wind from the ${compass(wf)}` }; }
+  else if (d.def) land = { v: `Runway ${d.def}`, s: 'Usual runway' };
+  else land = { v: 'Wind decides', s: 'Tap to pick the wind' };
   const h = tzShift();
-  const T = (id, k, v, s, cls = '', extra = '') => `<button type="button" class="glass tile ${cls}" data-sheet="${id}"><span class="k">${k}</span><span class="v">${v}</span>${extra}<span class="s">${s}</span></button>`;
+  const T = (id, k, v, s, cls = '', extra = '') => `<button type="button" class="glass tile ${cls}" data-sheet="${id}"><span class="k">${k}</span><span class="v">${v}</span>${extra}${s ? `<span class="s">${s}</span>` : ''}</button>`;
   $('#tiles').innerHTML =
-    T('timeline', 'Sun on your side', mine ? hm(mine) : 'None', `${theirs ? hm(theirs) : 'None'} on the other side`, 'wide', `<div class="mini" style="background:${strip()}"></div>`) +
+    T('timeline', 'Sun on your side', mine ? hm(mine) : 'None', `${theirs ? hm(theirs) : 'None'} on the other side`) +
     T('moments', first.k, first.v, first.s) +
     T('landing', `Landing in ${esc(d.city)}`, land.v, land.s) +
-    T('cabin', 'Your cabin', esc(ac.name.replace('Airbus ', '').replace('Boeing ', '')), ac.dimmable ? 'Dimmable windows: read this' : `Rows ${ac.wing[0]} to ${ac.wing[1]} over the wing`) +
-    T('route', 'Route', `${Math.round(kmOf(gcDist(o, d))).toLocaleString('en')} km`, `${hm(mins)} · ${hm(a.day)} in daylight`) +
-    T('clock', 'Body clock', Math.abs(h) < 3 ? 'Easy' : `${h > 0 ? '+' : ''}${h}h`, Math.abs(h) < 3 ? 'Few time zones crossed' : `Flying ${h > 0 ? 'east' : 'west'}: a light plan helps`) +
-    T('delay', 'If it is delayed', 'Try it', 'See how the seat and sunset shift') +
-    T('share', 'Share your flight', 'Make a story card', 'Before you board, a window photo, or after you land. Every card is painted in your flight\'s own sky.', 'full', `<div class="mini" style="height:48px;background:${strip(30)}"></div>`);
-  document.querySelectorAll('.tile .s').forEach(() => {});
-  const css = document.querySelectorAll('.tile.full'); css.forEach(t => t.style.gridColumn = '1 / -1');
+    T('cabin', 'Cabin', esc(ac.name.replace('Airbus ', '').replace('Boeing ', '').replace(' (generic cabin)', '')), ac.dimmable ? 'Dimmable windows' : `Wing: rows ${ac.wing[0]} to ${ac.wing[1]}`) +
+    T('route', 'Route', `${Math.round(kmOf(gcDist(o, d))).toLocaleString('en')} km`, `${hm(mins)} in the air`) +
+    T('clock', 'Body clock', Math.abs(h) < 3 ? 'Easy' : `${h > 0 ? '+' : ''}${h}h`, Math.abs(h) < 3 ? 'Few time zones' : `Light plan for flying ${h > 0 ? 'east' : 'west'}`) +
+    T('share', 'Share', 'Make a story card', '', 'full', `<div class="mini" style="background:${strip(30)}"></div>`);
 }
 $('#sharebtn').addEventListener('click', () => openSheet('share'));
 $('#tiles').addEventListener('click', e => { const t = e.target.closest('[data-sheet]'); if (t) openSheet(t.dataset.sheet); });
@@ -337,7 +372,7 @@ function globeSvg(S) {
   return `<svg viewBox="0 0 ${S} ${S}" width="${S}" height="${S}" role="img" aria-label="Route on the globe with day and night">
     <circle cx="${S / 2}" cy="${S / 2}" r="${S / 2 - 4}" fill="rgba(120,170,230,.18)"/>
     <path d="${path(d3.geoGraticule10())}" fill="none" stroke="rgba(255,255,255,.1)" stroke-width=".6"/>
-    ${window.am4geodata_worldLow ? `<path d="${path(window.am4geodata_worldLow)}" fill="rgba(255,255,255,.34)"/>` : ''}
+    ${window.__land ? `<path d="${path(window.__land)}" fill="rgba(255,255,255,.34)"/>` : ''}
     <path d="${path(d3.geoCircle().center(anti).radius(96)())}" fill="#030816" opacity=".22"/><path d="${path(d3.geoCircle().center(anti).radius(90)())}" fill="#030816" opacity=".45"/>
     <path d="${line(run.pts.filter((_, i) => i % 5 === 0 || i === run.mins))}" fill="none" stroke="#fff" stroke-width="1.3" stroke-dasharray="2 5" stroke-linecap="round" opacity=".8"/>
     <path d="${line(run.pts.slice(0, state.minute + 1).filter((_, i) => i % 5 === 0).concat([p]))}" fill="none" stroke="#ffd08a" stroke-width="2.6" stroke-linecap="round"/>
@@ -358,39 +393,42 @@ function postcardSvg() {
     <text x="42" y="322" fill="#fff" fill-opacity=".8" font-size="13" font-family="Inter">The colour outside the window, minute by minute</text>
     <text x="598" y="322" fill="#fff" fill-opacity=".8" font-size="13" text-anchor="end" font-family="Inter">jharokha</text></svg>`;
 }
-const WINDS = [['unknown', 'Not sure yet'], ['0', 'From the north'], ['45', 'From the north-east'], ['90', 'From the east'], ['135', 'From the south-east'], ['180', 'From the south'], ['225', 'From the south-west'], ['270', 'From the west'], ['315', 'From the north-west']];
+const WINDS = [['unknown', 'Use the forecast'], ['0', 'From the north'], ['45', 'From the north-east'], ['90', 'From the east'], ['135', 'From the south-east'], ['180', 'From the south'], ['225', 'From the south-west'], ['270', 'From the west'], ['315', 'From the north-west']];
 function landingHtml() {
   const { o, d } = run, fromWest = NOTES.filter(n => n.ap === d.code && n.fromWest && o.lon < 135);
   const noteRow = n => `<div class="item"><b>${n.side === 'L' ? 'Left side' : n.side === 'R' ? 'Right side' : 'Either side'}</b><p>${esc(n.text.replace(/^(Left|Right|Either) side: /, ''))} <span class="src">${src(n.src)}</span></p></div>`;
   let out = '';
-  if (!d.rw) return `<p class="lead">We don't have runway data for ${esc(d.name)} yet.</p>` + fromWest.map(noteRow).join('');
-  if (state.wind === 'unknown') {
-    out += `<p class="lead">${d.def ? `${d.code} usually lands on runway ${d.def}.` : 'It depends on the wind on the day.'} Pick the forecast wind for your arrival time to see which way you will land.</p>`;
+  if (!d.rw) return `<p class="lead">No runway data for ${esc(d.name)} yet.</p>` + fromWest.map(noteRow).join('');
+  const wf = windFrom();
+  if (wf == null) {
+    out += `<p class="lead">${state.windAuto ? `Forecast wind is light (${state.windAuto.kmh} km/h), so the runway is a toss-up.` : 'No forecast yet for your arrival time.'} ${d.def ? `${d.code} usually lands on runway ${d.def}.` : ''}</p>`;
     out += NOTES.filter(n => n.ap === d.code && n.when === 'arr' && n.rw).map(noteRow).join('') + fromWest.map(noteRow).join('');
   } else {
-    const b = landingDir(d, +state.wind), conf = b.diff < 35 ? 'Likely' : b.diff < 70 ? 'Fair chance' : 'Toss-up';
-    out += `<div class="item"><b>${conf}: runway ${b.id}</b><span class="t">heading about ${Math.round(b.h)}°</span><p>Planes land into the wind.</p></div>`;
+    const b = landingDir(d, wf), conf = b.diff < 35 ? 'Likely' : b.diff < 70 ? 'Fair chance' : 'Toss-up';
+    const srcTxt = state.wind === 'unknown' ? `Forecast: wind from the ${compass(wf)}, ${state.windAuto.kmh} km/h at your arrival.` : `Using the wind you picked: from the ${compass(wf)}.`;
+    out += `<div class="item"><b>${conf}: runway ${b.id}</b><span class="t">heading about ${Math.round(b.h)}°</span><p>${srcTxt} Planes land into the wind.</p></div>`;
     out += NOTES.filter(n => n.ap === d.code && n.when === 'arr' && n.rw === b.id).map(noteRow).join('') + fromWest.map(noteRow).join('');
   }
   const dep = NOTES.filter(n => n.ap === o.code && n.when === 'dep');
   if (dep.length) out += `<h2 style="font-size:20px;margin-top:22px">Taking off from ${esc(o.city)}</h2>` + dep.map(noteRow).join('');
-  return out + `<p class="src" style="margin-top:16px">Runway headings are approximate. Air traffic control can change the plan.</p>`;
+  return out + `<p class="src" style="margin-top:16px">Wind forecast by ${src('https://open-meteo.com/', 'Open-Meteo')}. Runway headings are approximate, and air traffic control can change the plan.</p>`;
 }
 function delayHtml() {
   if (!state.delay) return '<p class="lead">Pick a delay to see what changes.</p>';
   const b = base.pick, n = run.pick, out = [];
   out.push(b.s === n.s ? `You still sit on the ${sideWord(n.s)}.` : `Switch to the ${sideWord(n.s)}: seat ${n.row}${n.letter}.`);
   const bs = base.ev.find(e => e.kind === 'sunset'), ns = run.ev.find(e => e.kind === 'sunset');
-  if (bs && ns) out.push(`Sunset is now at ${fmtTime(ns.p.t, run.o.tz)} ${run.o.code} time, ${where(ns.p.rel)} of the plane.`);
+  if (bs && ns) out.push(`Sunset is now at ${when(ns, run.mins, run.o, run.d)}, ${where(ns.p.rel)} of the plane.`);
   else if (bs && !ns) out.push('You no longer see the sunset in the air.');
   else if (!bs && ns) out.push(`You now catch a sunset, ${where(ns.p.rel)} of the plane.`);
   return `<div class="item"><b>With a ${hm(state.delay)} delay</b><p>${esc(out.join(' '))}</p></div>`;
 }
 const SHEETS = {
-  timeline: { html: () => `<h2 id="sheet-title">Where the sun is</h2><p class="lead">Warm bars mean direct sun on that side. The middle strip is the sky outside, minute by minute.</p><div id="tl" class="scroll"></div>`, after: () => { const el = $('#tl'); el.innerHTML = timelineSvg(Math.max(320, el.clientWidth)); } },
+  timeline: { html: () => `<h2 id="sheet-title">Where the sun is</h2><p class="lead">Warm bars: direct sun on that side. Middle strip: the sky outside.</p><div id="tl" class="scroll"></div><h2 style="font-size:20px;margin-top:24px">What if it leaves later?</h2><div class="chips">${[30, 60, 120, 0].map(m => `<button type="button" class="pill" data-d="${m}" aria-pressed="${state.delay === m}">${m ? '+' + hm(m) : 'On time'}</button>`).join('')}</div><div id="dbody">${delayHtml()}</div>`,
+    after: () => { const el = $('#tl'); el.innerHTML = timelineSvg(Math.max(320, el.clientWidth)); body.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => { state.delay = +b.dataset.d; run = compute(state.delay); body.querySelectorAll('[data-d]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#dbody').innerHTML = delayHtml(); el.innerHTML = timelineSvg(Math.max(320, el.clientWidth)); renderResult(); })); } },
   moments: { html: () => {
     const { ev, a, o, d } = run, it = [];
-    ev.forEach(e => { const w = where(e.p.rel); it.push([e.kind === 'sunset' ? 'Sunset' : 'Sunrise', `${fmtTime(e.p.t, o.tz)} ${o.code} · ${fmtTime(e.p.t, d.tz)} ${d.code}`, w === 'ahead' || w === 'behind' ? `Sun ${w} the plane, so both sides catch the glow.` : `Best from the ${w} side.`]); });
+    ev.forEach(e => { const w = where(e.p.rel); it.push([e.kind === 'sunset' ? 'Sunset' : 'Sunrise', when(e, run.mins, o, d), w === 'ahead' || w === 'behind' ? `Sun ${w} the plane, so both sides catch the glow.` : `Best from the ${w} side.`]); });
     if (ev.filter(e => e.kind === 'sunset').length > 1) it.unshift(['Two sunsets', 'Rare', 'You will watch the sun go down twice.']);
     if (a.day >= run.mins && run.mins > 300) it.unshift(['Endless day', 'All flight', 'You chase the sun and it never sets.']);
     if (a.gloryL + a.gloryR >= 10) { const s = a.gloryL >= a.gloryR ? 'L' : 'R'; it.push(['Glory chance', `${s === 'L' ? a.gloryL : a.gloryR} cruise min`, `With clouds below, look for a ring of colour around the plane's shadow on the ${sideWord(s)}.`]); }
@@ -401,12 +439,13 @@ const SHEETS = {
   landing: { html: () => `<h2 id="sheet-title">Landing in ${esc(run.d.city)}</h2><label for="wind" class="src">Forecast wind at your arrival</label><select id="wind">${WINDS.map(([v, t]) => `<option value="${v}" ${state.wind === v ? 'selected' : ''}>${t}</option>`).join('')}</select><div id="landbody">${landingHtml()}</div>`,
     after: () => $('#wind').addEventListener('change', e => { state.wind = e.target.value; $('#landbody').innerHTML = landingHtml(); }) },
   cabin: { html: () => `<h2 id="sheet-title">${esc(run.ac.name)}</h2><p class="lead">${run.ac.dimmable ? `Dimmable windows instead of shades. Even fully dark they let some light and heat through, and crew can lock them, so the shade side matters more here. <span class="src">${src('https://onemileatatime.com/american-airlines-787-window-dimmers/')}</span>` : 'Regular shades. Keep them up for take-off and landing.'}</p><div id="cab" class="scroll"></div><div class="legend"><span><i style="background:#ff9a5a"></i>Most sun</span><span><i style="background:#ffd08a"></i>Some sun</span><span><i style="background:#a9d6ff"></i>Shade</span><span><i style="border:2px solid #fff"></i>Your seat</span></div><p class="src" style="margin-top:12px">Generic layout. Real rows and missing windows vary by airline, so check yours on ${src('https://www.aerolopa.com/', 'aeroLOPA')}.</p>`, after: () => { $('#cab').innerHTML = cabinSvg(); } },
-  route: { html: () => `<h2 id="sheet-title">${run.o.code} to ${run.d.code}</h2><p class="lead">Great-circle route with day and night at minute ${state.minute}. Real routes can bend around winds and airspace.</p><div id="glb" style="display:flex;justify-content:center"></div>`, after: () => { const el = $('#glb'); el.innerHTML = globeSvg(Math.min(420, el.clientWidth || 360)); } },
+  route: { html: () => `<h2 id="sheet-title">${run.o.code} to ${run.d.code}</h2><p class="lead">Day and night at ${hm(state.minute)} into the flight. Real routes bend around winds and airspace.</p><div id="glb" style="display:flex;justify-content:center"></div>`,
+    after: async () => { const el = $('#glb'), draw = () => { el.innerHTML = globeSvg(Math.min(420, el.clientWidth || 360)); }; draw(); if (!window.__land && window.topojson) { try { const t = await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json')).json(); window.__land = topojson.feature(t, t.objects.land); draw(); } catch (e) {} } } },
   clock: { html: () => { const h = tzShift(); const dir = h >= 3 ? 'east' : h <= -3 ? 'west' : null; return `<h2 id="sheet-title">Your body clock</h2>` + (dir ? `<p class="lead">You fly ${dir} across ${Math.abs(h)} hours of time zones.</p><div class="item"><b>${dir === 'east' ? 'Move your clock earlier' : 'Move your clock later'}</b><p>${dir === 'east' ? 'Get bright light in your destination morning and keep evenings dim for the first days. Eastward trips are usually the harder ones.' : 'Afternoon and early evening light at your destination helps you stay up later.'}</p></div>` : `<p class="lead">Only ${Math.abs(h)} hour${Math.abs(h) === 1 ? '' : 's'} of time difference. Nothing to plan around.</p>`) + `<p class="src" style="margin-top:14px">Bright light is the strongest lever on the body clock. ${src('https://scientificamerican.com/article/how-to-prevent-jet-lag')}</p>`; } },
   delay: { html: () => `<h2 id="sheet-title">If it is delayed</h2><div class="chips">${[30, 60, 120, 0].map(m => `<button type="button" class="pill" data-d="${m}" aria-pressed="${state.delay === m}">${m ? '+' + hm(m) : 'On time'}</button>`).join('')}</div><div id="dbody">${delayHtml()}</div>`,
     after: () => body.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => { state.delay = +b.dataset.d; run = compute(state.delay); body.querySelectorAll('[data-d]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#dbody').innerHTML = delayHtml(); renderResult(); })) },
   postcard: { html: () => `<h2 id="sheet-title">Your light postcard</h2><p class="lead">Every flight paints its own strip of sky. This is yours.</p><div id="pc">${postcardSvg()}</div><button class="copy" id="copy" type="button">Copy summary</button>`,
-    after: () => $('#copy').addEventListener('click', async () => { const p = run.pick; const t = `${run.o.code} to ${run.d.code}: sit in ${p.row}${p.letter}. ${p.why} ${run.ev.map(e => `${e.kind} at ${fmtTime(e.p.t, run.o.tz)} ${run.o.code} time.`).join(' ')}`; try { await navigator.clipboard.writeText(t); $('#copy').textContent = 'Copied'; } catch (e) { $('#copy').textContent = 'Copy is blocked here'; } }) },
+    after: () => $('#copy').addEventListener('click', async () => { const p = run.pick; const t = `${run.o.code} to ${run.d.code}: sit in ${p.row}${p.letter}. ${p.why}`; try { await navigator.clipboard.writeText(t); $('#copy').textContent = 'Copied'; } catch (e) { $('#copy').textContent = 'Copy is blocked here'; } }) },
 };
 
 // ---------------- share studio (1080 x 1920 story cards) ----------------
@@ -426,7 +465,7 @@ function cardFacts() {
   const h = tzShift(), sunsets = ev.filter(e => e.kind === 'sunset').length, sunrises = ev.length - sunsets;
   const km = Math.round(kmOf(gcDist(o, d))).toLocaleString('en');
   const highlight = a.day >= mins && mins > 300 ? 'Chasing the sun. It never sets on this flight.'
-    : ev.length ? `${ev[0].kind === 'sunset' ? 'Sunset' : 'Sunrise'} at ${fmtTime(ev[0].p.t, o.tz)}, ${where(ev[0].p.rel) === 'ahead' || where(ev[0].p.rel) === 'behind' ? where(ev[0].p.rel) + ' the plane' : 'on the ' + where(ev[0].p.rel)}`
+    : ev.length ? `${ev[0].kind === 'sunset' ? 'Sunset' : 'Sunrise'} at ${when(ev[0], mins, o, d)}, ${where(ev[0].p.rel) === 'ahead' || where(ev[0].p.rel) === 'behind' ? where(ev[0].p.rel) + ' the plane' : 'on the ' + where(ev[0].p.rel)}`
     : a.day ? 'Daylight all the way' : 'A night flight under the stars';
   return { day, h, sunsets, sunrises, km, highlight, seat: `${p.row}${p.letter}` };
 }

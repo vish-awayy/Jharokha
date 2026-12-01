@@ -11,7 +11,8 @@ A *jharokha* is the carved window of Rajasthani and Mughal buildings, made to wa
 - **Sun engine**: minute-by-minute sun position against the plane's heading, in the browser.
 - **Living sky**: the whole screen is the sky outside your window, and it changes as you scrub through the flight.
 - **Story cards**: three 1080×1920 cards (before you fly, window photo, after landing), painted in your flight's own sky. Share straight to Instagram on phones.
-- Cabin heatmap, landing-side forecast from the wind, body-clock light plan, delay simulator.
+- **Landing forecast**: the wind forecast for your arrival hour (Open-Meteo) predicts the runway and which side sees the city.
+- Cabin heatmap, body-clock light plan, delay check, recent searches.
 
 ## How it is built
 
