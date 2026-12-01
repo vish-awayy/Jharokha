@@ -8,7 +8,7 @@ const other = s => s === 'L' ? 'R' : 'L';
 const hm = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h ${String(r).padStart(2, '0')}m` : `${r}m`; };
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('jk_' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('jk_' + k, JSON.stringify(v)); } catch (e) {} } };
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+const EMBEDQ = new URLSearchParams(location.search).get('embed'), EMBED = EMBEDQ === '1';
 if (EMBED) document.documentElement.classList.add('embed');
 
 // ---------------- sky ----------------
@@ -207,7 +207,7 @@ function submit2() {
   if (state.flight && !state.useRoute) addRecent({ fnum: state.fnum, date: state.date, label: `${state.flight.number} · ${state.flight.o.code} to ${state.flight.d.code}`, leg: state.leg });
   state.wind = 'unknown'; state.windAuto = null;
   stopIdle(); $('#s-search').classList.add('hidden'); $('#s-result').classList.remove('hidden'); window.scrollTo(0, 0);
-  try { history.replaceState(null, '', flightPath() + (EMBED ? '&embed=1' : '')); } catch (e) {}
+  if (!EMBEDQ) try { history.replaceState(null, '', flightPath()); } catch (e) {}
   renderResult(); fetchWind();
 }
 // Links to a flight, so it can be shared, embedded or opened from a booking email
@@ -254,7 +254,7 @@ function renderResult() {
   $('#chiprow').innerHTML = (p.warn ? '<button type="button" class="chip2" id="warnchip">More sun on this side. Switch to Shade</button>' : '') + (f && !f.aircraftKnown ? '<span class="chip2" style="cursor:default">Aircraft not confirmed yet</span>' : '');
   const w = $('#warnchip'); if (w) w.addEventListener('click', () => setMode('shade'));
   fillForm(); renderTiles(); renderNow();
-  if (EMBED) { let c = $('#embedcta'); if (!c) { c = document.createElement('a'); c.id = 'embedcta'; c.target = '_blank'; c.rel = 'noopener'; c.className = 'go'; $('#why').after(c); } c.href = flightUrl(); c.textContent = 'See your full flight story'; }
+  if (EMBED) { let c = $('#embedcta'); if (!c) { c = document.createElement('a'); c.id = 'embedcta'; c.target = '_blank'; c.rel = 'noopener'; c.className = 'go'; $('#why').after(c); } c.href = flightUrl(); c.textContent = 'See your full flight story'; if (window.JK_AIRLINES && JK_AIRLINES[new URLSearchParams(location.search).get('airline')]) { let s = $('#embedshare'); if (!s) { s = document.createElement('button'); s.type = 'button'; s.id = 'embedshare'; s.className = 'go'; s.textContent = 'Share your flight story'; s.addEventListener('click', () => openSheet('share')); c.before(s); } c.className = 'ghostbtn linkbtn'; } }
   JK.hooks.forEach(f => { try { f(); } catch (e) { console.error(e); } });
 }
 function strip(n = 20) { return 'linear-gradient(90deg,' + Array.from({ length: n + 1 }, (_, k) => skyMid(run.pts[Math.round(k / n * (run.pts.length - 1))].el) + ` ${k / n * 100}%`).join(',') + ')'; }
@@ -478,12 +478,14 @@ const JK = window.JK = {
   SHEETS, openSheet, closeSheet, get body() { return body; }, store, setSky, renderNow, hooks: [],
 };
 if (window.JK_API_BASE) document.documentElement.classList.add('native');
+// Run after every script on the page has loaded (story, studio and extras register hooks)
+function whenReady(f) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => f()); else setTimeout(() => f(), 0); }
 // Open a flight straight from the link: ?flight=BA286&date=2026-12-03, or ?from=SFO&to=LHR&date=…&time=…&ac=…
 {
   const q = new URLSearchParams(location.search), f = (q.get('flight') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), dt = q.get('date');
   const okDate = /^\d{4}-\d{2}-\d{2}$/.test(dt || '') && !isNaN(Date.parse(dt + 'T12:00:00Z'));
-  if (f && okDate) { Object.assign(state, { fnum: f, date: dt, useRoute: false }); fillForm(); setTimeout(() => submit(), 0); }
-  else if (apOf(q.get('from')) && apOf(q.get('to')) && okDate) { Object.assign(state, { o: q.get('from').toUpperCase(), d: q.get('to').toUpperCase(), date: dt, time: /^\d\d:\d\d$/.test(q.get('time') || '') ? q.get('time') : state.time, ac: AIRCRAFT.some(x => x.id === q.get('ac')) ? q.get('ac') : state.ac, useRoute: true }); fillForm(); setTimeout(() => submit(), 0); }
+  if (f && okDate) { Object.assign(state, { fnum: f, date: dt, useRoute: false }); fillForm(); whenReady(submit); }
+  else if (apOf(q.get('from')) && apOf(q.get('to')) && okDate) { Object.assign(state, { o: q.get('from').toUpperCase(), d: q.get('to').toUpperCase(), date: dt, time: /^\d\d:\d\d$/.test(q.get('time') || '') ? q.get('time') : state.time, ac: AIRCRAFT.some(x => x.id === q.get('ac')) ? q.get('ac') : state.ac, useRoute: true }); fillForm(); whenReady(submit); }
 }
 if (!window.JK_API_BASE && 'serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

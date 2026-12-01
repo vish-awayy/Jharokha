@@ -269,3 +269,14 @@ html.embed .side{font-size:19px;margin:8px 0 4px}
 html.embed .why{font-size:15px}
 html.embed #embedcta{display:inline-flex;align-items:center;height:44px;padding:0 18px;margin-top:14px;font-size:15px;text-decoration:none}
 #embedcta{display:none}html.embed #embedcta{display:inline-flex}
+
+/* ---- airline card styles (partner concept) ---- */
+.styles{margin:4px 0 10px}.pill .sw{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:7px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(255,255,255,.5)}
+#logo-ctl{margin-bottom:10px}
+html.air body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(180deg,var(--a1),var(--a2));opacity:.78}
+html.embed #embedshare{display:inline-flex;align-items:center;height:44px;padding:0 18px;margin:14px 10px 0 0;font-size:15px}
+html.embed #embedcta.ghostbtn{height:44px;padding:0 16px;font-size:15px}
+/* card-only mode: just the story card, scaled to the frame */
+html.cardonly body{overflow:hidden;margin:0}
+html.cardonly body>*:not(#cardonly){display:none!important}
+html.cardonly #cardonly{display:block;width:100vw;height:100vh;object-fit:contain}

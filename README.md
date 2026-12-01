@@ -9,6 +9,7 @@ A *jharokha* is the carved window of Rajasthani and Mughal buildings, made to wa
 - **Flight-number lookup**: route, times, delays and aircraft from AeroDataBox.
 - **Your flight story**: the flight told in order (take-off, countries and seas below, sunset or sunrise, aurora window, landing). Tap a moment and the sky jumps to it.
 - **Flight links**: `/?flight=BA286&date=2026-12-03` opens a flight directly; cards and WhatsApp messages carry the link.
+- **Airline card styles (partner concept)**: story cards in Qatar Airways, Swiss, Delta, IndiGo, Emirates, Air France or Lufthansa colours, with a logo slot (official file added by the presenter, kept on the device) and a fixed "Concept by Jharokha · not affiliated with …" line. `/airlines.html` is the pitch page: the airline's app screen with Jharokha inside, plus live cards. `&airline=qatar` themes any link.
 - **Widget**: add `&embed=1` for a compact card an airline or travel app can show in an iframe. See `/embed.html` for a demo booking page.
 - **Best view**: picks the most special moment on your flight (a sunset on your side, an aurora window, the landing view) and the seat to see it from.
 - **Sun engine**: minute-by-minute sun position against the plane's heading, in the browser.

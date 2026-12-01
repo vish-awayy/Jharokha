@@ -2,7 +2,24 @@
 {
 const { $, esc, hm, when, sideWord } = JK;
 const W = 1080, H = 1920;
-const SH = { tpl: 'depart', photo: null, seat: false, caption: '', badges: true };
+const AIR = window.JK_AIRLINES || {}, Q = new URLSearchParams(location.search);
+const SH = { tpl: 'depart', photo: null, seat: false, caption: '', badges: true, theme: AIR[Q.get('airline')] ? Q.get('airline') : null, logos: {}, logoWhite: true };
+const T = () => SH.theme && AIR[SH.theme];
+const ACC = () => (T() ? T().accent : '#ffd08a');
+// Airline colours over the flight's own sky, so the card still carries the light of that flight
+function tint(ctx, alpha = .8) {
+  const t = T(); if (!t) return;
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, t.c1); g.addColorStop(1, t.c2);
+  ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+}
+// The partner's logo, drawn white by default so any official file reads on the airline colour
+function logoImage(id) {
+  const im = SH.logos[id]; if (!im) return null; if (!SH.logoWhite) return im;
+  const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height;
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return c;
+}
+// Fixed line on every airline-styled card
+function concept(ctx) { const t = T(); if (!t) return; txt(ctx, `Concept by Jharokha · not affiliated with ${t.name}`, W / 2, H - 46, 24, 400, .62, 'center'); }
 const TPLS = [['depart', 'Taking off'], ['ticket', 'Sky pass'], ['route', 'Route'], ['photo', 'Window photo'], ['landed', 'Landed']];
 
 // ---------- helpers ----------
@@ -34,6 +51,14 @@ function skyFill(ctx, el, w = W, h = H) {
   if (el < -6) { let s = 11; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280; ctx.fillStyle = '#fff'; for (let i = 0; i < 160; i++) { ctx.globalAlpha = Math.min(1, (-6 - el) / 8) * (rnd() * .7 + .2); ctx.beginPath(); ctx.arc(rnd() * w, rnd() * h * .8, rnd() * 2.2 + .6, 0, 7); ctx.fill(); } ctx.globalAlpha = 1; }
 }
 function brand(ctx, y = 150) {
+  const t = T();
+  if (t) {
+    const im = logoImage(SH.theme);
+    if (im) { const s = Math.min(420 / im.width, 120 / im.height); const h = im.height * s; ctx.drawImage(im, 90, y - 70 + (120 - h) / 2, im.width * s, h); }
+    else txt(ctx, t.name, 90, y + 14, fit(ctx, t.name, 560, 50, 600), 600, 1);
+    txt(ctx, 'with jharokha', W - 90, y + 6, 28, 400, .75, 'right');
+    return;
+  }
   ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(90, y + 18); ctx.lineTo(90, y - 22); ctx.arc(112, y - 22, 22, Math.PI, 0); ctx.lineTo(134, y + 18); ctx.stroke();
   ctx.fillStyle = '#ffb25e'; ctx.beginPath(); ctx.arc(112, y - 10, 8, 0, 7); ctx.fill(); ctx.restore();
   txt(ctx, 'jharokha', 156, y + 10, 38, 500, .95);
@@ -68,7 +93,7 @@ function caption(ctx, y, size = 64) { if (!SH.caption) return y; return wrap(ctx
 function drawDepart(ctx, at) {
   const r = R(), { o, d, dep, mins } = r, f = facts();
   ctx.fillStyle = skyStops(ctx, 0, 0, 0, H); ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(8,14,34,.28)'; ctx.fillRect(0, 0, W, H);
-  brand(ctx);
+  tint(ctx, .74); brand(ctx);
   let y = SH.caption ? caption(ctx, 360) : (txt(ctx, f.countdown ? f.countdown : 'Taking off', 90, 420, 44, 400, .85), 420);
   const top = Math.max(640, y + 220);
   txt(ctx, o.code, 84, top, 230, 200, 1, 'left', -8);
@@ -86,7 +111,7 @@ function drawTicket(ctx) {
   const r = R(), { o, d, dep, mins } = r, f = facts();
   skyFill(ctx, skyAt(Math.round(mins / 2)));
   ctx.fillStyle = 'rgba(8,14,34,.22)'; ctx.fillRect(0, 0, W, H);
-  brand(ctx);
+  tint(ctx, .8); brand(ctx);
   if (SH.caption) caption(ctx, 330, 60);
   // ticket body with two notches
   const x = 70, y = 520, w = W - 140, h = 1180, cut = 870;
@@ -107,7 +132,7 @@ function drawTicket(ctx) {
   ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.setLineDash([10, 12]); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 50, y + cut); ctx.lineTo(x + w - 50, y + cut); ctx.stroke(); ctx.restore();
   // "sky barcode": one bar per slice of the flight, coloured by the sky outside
   const n = 64, bw = (w - 120) / n;
-  for (let k = 0; k < n; k++) { ctx.fillStyle = JK.skyMid(skyAt(Math.round(k / (n - 1) * mins))); const bh = 120 + 60 * Math.abs(Math.sin(k * 1.7)); ctx.fillRect(x + 60 + k * bw, y + cut + 70 + (180 - bh) / 2, Math.max(2, bw - 3), bh); }
+  for (let k = 0; k < n; k++) { ctx.fillStyle = JK.skyMid(skyAt(Math.round(k / (n - 1) * mins))); const bh = 120 + 60 * Math.abs(Math.sin(k * 1.7)); ctx.fillRect(x + 60 + k * bw, y + cut + 50 + (180 - bh) / 2, Math.max(2, bw - 3), bh); }
   txt(ctx, f.highlight, x + 60, y + h - 50, 30, 400, .85);
 }
 function drawRoute(ctx, at) {
@@ -115,7 +140,7 @@ function drawRoute(ctx, at) {
   const i = at == null ? Math.round(mins / 2) : at;
   skyFill(ctx, skyAt(i));
   ctx.fillStyle = 'rgba(8,14,34,.25)'; ctx.fillRect(0, 0, W, H);
-  brand(ctx);
+  tint(ctx, .78); brand(ctx);
   let y = SH.caption ? caption(ctx, 340) : 330;
   if (window.d3) {
     const S = 880, cx = W / 2, cy = Math.max(860, y + 480), mid = r.pts[Math.floor(r.pts.length / 2)];
@@ -127,10 +152,10 @@ function drawRoute(ctx, at) {
     ctx.beginPath(); path(d3.geoCircle().center(anti).radius(90)()); ctx.fillStyle = 'rgba(3,8,22,.4)'; ctx.fill();
     const line = arr => ({ type: 'LineString', coordinates: arr.map(q => [q.lon, q.lat]) });
     ctx.beginPath(); path(line(r.pts.filter((_, k) => k % 4 === 0 || k === mins))); ctx.setLineDash([3, 12]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 4; ctx.stroke(); ctx.setLineDash([]);
-    ctx.beginPath(); path(line(r.pts.slice(0, i + 1).filter((_, k) => k % 3 === 0).concat([p]))); ctx.strokeStyle = '#ffd08a'; ctx.lineWidth = 8; ctx.stroke();
+    ctx.beginPath(); path(line(r.pts.slice(0, i + 1).filter((_, k) => k % 3 === 0).concat([p]))); ctx.strokeStyle = ACC(); ctx.lineWidth = 8; ctx.stroke();
     const pin = (q, label) => { const xy = proj([q.lon, q.lat]); if (!xy) return; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xy[0], xy[1], 10, 0, 7); ctx.fill(); txt(ctx, label, xy[0] + 18, xy[1] - 16, 40, 600, 1); };
     pin(o, o.code); pin(d, d.code);
-    const xy = proj([p.lon, p.lat]); if (xy) { ctx.fillStyle = '#ffd08a'; ctx.beginPath(); ctx.arc(xy[0], xy[1], 18, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke(); }
+    const xy = proj([p.lon, p.lat]); if (xy) { ctx.fillStyle = ACC(); ctx.beginPath(); ctx.arc(xy[0], xy[1], 18, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke(); }
     ctx.restore();
   }
   txt(ctx, `${o.city} to ${d.city}`, 90, 1560, fit(ctx, `${o.city} to ${d.city}`, W - 180, 76, 300), 300, 1);
@@ -143,6 +168,7 @@ function drawPhoto(ctx) {
   if (SH.photo) { const im = SH.photo, s = Math.max(W / im.width, H / im.height), w = im.width * s, h = im.height * s; ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); }
   else { skyFill(ctx, p.el); txt(ctx, 'Add your window photo', W / 2, H / 2 - 40, 52, 300, .9, 'center'); txt(ctx, 'Tap "Choose photo" below', W / 2, H / 2 + 20, 34, 400, .7, 'center'); }
   let g = ctx.createLinearGradient(0, H * .5, 0, H); g.addColorStop(0, 'rgba(6,10,26,0)'); g.addColorStop(1, 'rgba(6,10,26,.78)'); ctx.fillStyle = g; ctx.fillRect(0, H * .5, W, H * .5);
+  if (T()) { ctx.save(); ctx.globalAlpha = .9; ctx.fillStyle = T().c1; ctx.fillRect(0, 0, W, 250); ctx.restore(); }
   g = ctx.createLinearGradient(0, 0, 0, 420); g.addColorStop(0, 'rgba(6,10,26,.5)'); g.addColorStop(1, 'rgba(6,10,26,0)'); ctx.fillStyle = g; ctx.fillRect(0, 0, W, 420);
   brand(ctx);
   if (SH.caption) caption(ctx, 300, 60);
@@ -157,7 +183,7 @@ function drawPhoto(ctx) {
 function drawLanded(ctx) {
   const r = R(), { d, mins } = r, f = facts();
   const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a1230'); g.addColorStop(1, JK.skyMid(r.pts[r.pts.length - 1].el)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  brand(ctx);
+  tint(ctx, .82); brand(ctx);
   txt(ctx, SH.caption ? '' : 'Landed in', 90, 410, 56, 300, .85);
   if (SH.caption) caption(ctx, 330, 56);
   txt(ctx, d.city, 84, 570, fit(ctx, d.city, W - 170, 190, 200), 200, 1, 'left', -6);
@@ -176,7 +202,7 @@ async function ensureAssets() {
   try { await Promise.all([document.fonts.load('200 100px Inter'), document.fonts.load('300 60px Inter'), document.fonts.load('400 40px Inter'), document.fonts.load('600 30px Inter')]); } catch (e) {}
   if (!window.__land && window.topojson) { try { const t = await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json')).json(); window.__land = topojson.feature(t, t.objects.land); } catch (e) {} }
 }
-async function paint() { const c = $('#card'); if (!c) return; await ensureAssets(); const ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H); DRAW[SH.tpl](ctx); }
+async function paint(c = $('#card')) { if (!c) return; await ensureAssets(); const ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H); DRAW[SH.tpl](ctx); concept(ctx); }
 
 // ---------- moving story: the flight's sky in ~7 seconds ----------
 function drawMoving(ctx, f01) {
@@ -185,6 +211,7 @@ function drawMoving(ctx, f01) {
   const p = r.pts[i], z = JK.zoneFor(i, r.mins, r.o, r.d);
   ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.beginPath(); ctx.roundRect(90, 1770, 300, 70, 35); ctx.fill();
   txt(ctx, `${fmtTime(p.t, z.tz)} ${z.code}`, 120, 1818, 34, 500, 1);
+  concept(ctx);
 }
 function pickMime() { const opts = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm']; return opts.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)); }
 async function recordMoving(onProgress) {
@@ -205,9 +232,11 @@ async function recordMoving(onProgress) {
 function html() {
   return `<h2 id="sheet-title">Share your flight</h2><p class="lead">For your story or WhatsApp status. Painted in your flight's own sky.</p>
   <div class="chips scrollx">${TPLS.map(([k, t]) => `<button type="button" class="pill" data-tpl="${k}" aria-pressed="${SH.tpl === k}">${t}</button>`).join('')}</div>
+  <div class="chips scrollx styles" role="group" aria-label="Card style"><button type="button" class="pill small" data-th="" aria-pressed="${!SH.theme}">Jharokha</button>${Object.entries(AIR).map(([k, a]) => `<button type="button" class="pill small" data-th="${k}" aria-pressed="${SH.theme === k}"><i class="sw" style="background:${a.c1}"></i>${esc(a.name)}</button>`).join('')}</div>
   <div class="studio"><canvas id="card" width="${W}" height="${H}" aria-label="Story card preview"></canvas>
   <div class="studio-side">
     <div id="photo-ctl" class="${SH.tpl === 'photo' ? '' : 'hidden'}"><label class="filebtn">Choose photo<input type="file" id="photo" accept="image/*"></label><p class="src">Move the flight slider to when you took it.</p></div>
+    <div id="logo-ctl" class="${SH.theme ? '' : 'hidden'}"><label class="filebtn" id="logolbl">Add the airline's logo<input type="file" id="logo" accept="image/png,image/svg+xml,image/webp"></label><label class="toggle"><input type="checkbox" id="logowhite" ${SH.logoWhite ? 'checked' : ''}> Logo in white</label><p class="src">Airline styles are a concept for partners. Use the airline's official logo file; it stays on this device.</p></div>
     <label class="src" for="cap">Caption</label>
     <input id="cap" class="capin" maxlength="60" placeholder="Write your own, or pick one" value="${esc(SH.caption)}">
     <div class="chips qc">${quickCaptions().map(q => `<button type="button" class="pill small" data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
@@ -229,6 +258,11 @@ JK.SHEETS.share = { html, after: () => {
   const body = JK.body, msg = t => { $('#savemsg').textContent = t; };
   paint();
   body.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => { SH.tpl = b.dataset.tpl; body.querySelectorAll('[data-tpl]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#photo-ctl').classList.toggle('hidden', SH.tpl !== 'photo'); paint(); }));
+  const syncTheme = () => { body.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.th || null) === SH.theme)); $('#logo-ctl').classList.toggle('hidden', !SH.theme); if (T()) $('#logolbl').firstChild.textContent = SH.logos[SH.theme] ? `Change ${T().name} logo` : `Add the ${T().name} logo`; };
+  syncTheme();
+  body.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => { SH.theme = b.dataset.th || null; syncTheme(); paint(); }));
+  $('#logo').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (f && SH.theme) setLogo(SH.theme, URL.createObjectURL(f)).then(() => { syncTheme(); paint(); }); });
+  $('#logowhite').addEventListener('change', e => { SH.logoWhite = e.target.checked; paint(); });
   $('#cap').addEventListener('input', e => { SH.caption = e.target.value; paint(); });
   body.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => { SH.caption = b.dataset.q; $('#cap').value = SH.caption; paint(); }));
   $('#showseat').addEventListener('change', e => { SH.seat = e.target.checked; paint(); });
@@ -253,5 +287,13 @@ JK.SHEETS.share = { html, after: () => {
     } catch (e) { btn.textContent = 'Make a moving story'; btn.disabled = false; msg(e.message || 'Could not record the video here.'); }
   }, { once: true });
 } };
-JK.studio = { SH, paint, recordMoving };
+function setLogo(id, src) { return new Promise(res => { const im = new Image(); im.onload = () => { SH.logos[id] = im; res(true); }; im.onerror = () => res(false); im.src = src; }); }
+JK.studio = { SH, paint, recordMoving, setLogo, DRAW };
+// Card-only mode for the partner pitch page: /?…&embed=card&tpl=depart&airline=qatar
+if (Q.get('embed') === 'card') {
+  document.documentElement.classList.add('cardonly');
+  if (DRAW[Q.get('tpl')]) SH.tpl = Q.get('tpl');
+  JK.hooks.push(() => { let c = $('#cardonly'); if (!c) { c = document.createElement('canvas'); c.id = 'cardonly'; c.width = W; c.height = H; document.body.appendChild(c); } paint(c); });
+  JK.studio.repaint = () => paint($('#cardonly'));
+}
 }
