@@ -1,6 +1,6 @@
 // Offline support: keep the app shell and map data so Jharokha opens on a plane.
 // Flight lookups (/api) and the wind forecast always go to the network.
-const VERSION = 'jharokha-v4';
+const VERSION = 'jharokha-v5';
 const SHELL = ['/', '/index.html', '/styles.css', '/engine.js', '/data.js', '/app.js', '/studio.js', '/extras.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 const CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js',
@@ -22,7 +22,12 @@ self.addEventListener('fetch', e => {
     e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('/', copy)); return r; }).catch(() => caches.match('/')));
     return;
   }
-  // Stale-while-revalidate for scripts, styles, fonts and map data
+  // Our own files: network first so a new version never mixes with old code; cache only when offline
+  if (url.origin === self.location.origin) {
+    e.respondWith(fetch(req).then(r => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(req, copy)); } return r; }).catch(() => caches.match(req, { ignoreSearch: true })));
+    return;
+  }
+  // Libraries, fonts and map data from CDNs: cache first, refresh in the background
   e.respondWith(caches.open(VERSION).then(async c => {
     const hit = await c.match(req);
     const net = fetch(req).then(r => { if (r && (r.ok || r.type === 'opaque')) c.put(req, r.clone()); return r; }).catch(() => hit);

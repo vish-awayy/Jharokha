@@ -7,5 +7,7 @@ fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(path.join(OUT, 'i
 for (const f of FILES) fs.copyFileSync(path.join(ROOT, f), path.join(OUT, f));
 for (const f of fs.readdirSync(path.join(ROOT, 'icons'))) fs.copyFileSync(path.join(ROOT, 'icons', f), path.join(OUT, 'icons', f));
 const page = path.join(OUT, 'index.html');
-fs.writeFileSync(page, fs.readFileSync(page, 'utf8').replace('<script src="engine.js"></script>', `<script>window.JK_API_BASE = ${JSON.stringify(API)};</script>\n<script src="engine.js"></script>`));
+const html = fs.readFileSync(page, 'utf8'), tag = html.match(/<script src="engine\.js[^"]*"><\/script>/);
+if (!tag) throw new Error('Could not find the engine.js script tag in index.html');
+fs.writeFileSync(page, html.replace(tag[0], `<script>window.JK_API_BASE = ${JSON.stringify(API)};</script>\n${tag[0]}`));
 console.log(`Copied the site into ${OUT} (API: ${API})`);
