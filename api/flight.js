@@ -1,0 +1,69 @@
+// GET /api/flight?number=AI173&date=2026-12-12
+// Looks up a flight on AeroDataBox (RapidAPI) and returns a small, clean shape.
+// The key lives only in the AERODATABOX_KEY environment variable on Vercel.
+
+const HOST = 'aerodatabox.p.rapidapi.com';
+
+const iso = s => (typeof s === 'string' ? s.trim().replace(' ', 'T') : null);
+const pickTime = (side, kind) => {
+  if (!side) return null;
+  const v = side[kind];
+  if (v && typeof v === 'object') return iso(v.utc);
+  return iso(side[kind + 'Utc']) || null; // older response shape
+};
+const airport = side => {
+  const a = (side && side.airport) || {};
+  const loc = a.location || {};
+  return {
+    iata: a.iata || null,
+    icao: a.icao || null,
+    name: a.name || a.shortName || null,
+    city: a.municipalityName || a.shortName || a.name || null,
+    lat: typeof loc.lat === 'number' ? loc.lat : null,
+    lon: typeof loc.lon === 'number' ? loc.lon : null,
+    tz: a.timeZone || null,
+  };
+};
+
+function normalise(data) {
+  const list = Array.isArray(data) ? data : [];
+  return list.map(f => ({
+    number: f.number || null,
+    airline: (f.airline && f.airline.name) || null,
+    status: f.status || null,
+    from: airport(f.departure),
+    to: airport(f.arrival),
+    depUtc: pickTime(f.departure, 'scheduledTime'),
+    arrUtc: pickTime(f.arrival, 'scheduledTime'),
+    depRevisedUtc: pickTime(f.departure, 'revisedTime'),
+    arrRevisedUtc: pickTime(f.arrival, 'revisedTime'),
+    aircraft: (f.aircraft && f.aircraft.model) || null,
+  })).filter(l => l.from.iata || l.from.icao);
+}
+
+async function handler(req, res) {
+  const q = req.query || {};
+  const number = String(q.number || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const date = String(q.date || '');
+  if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number)) return res.status(400).json({ error: 'That does not look like a flight number. Try something like AI173 or BA 286.' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Pick a date.' });
+  const key = process.env.AERODATABOX_KEY;
+  if (!key) return res.status(500).json({ error: 'Flight lookup is not set up yet (missing AERODATABOX_KEY on the server).' });
+
+  const url = `https://${HOST}/flights/number/${encodeURIComponent(number)}/${date}?withAircraftImage=false&withLocation=false`;
+  try {
+    const r = await fetch(url, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': HOST } });
+    if (r.status === 204 || r.status === 404) return res.status(404).json({ error: `We could not find ${number} on ${date}. Check the number and the local departure date.` });
+    if (r.status === 429) return res.status(429).json({ error: 'Too many lookups right now. Try again in a minute.' });
+    if (!r.ok) return res.status(502).json({ error: 'The flight data service did not answer. Try again shortly.' });
+    const legs = normalise(await r.json());
+    if (!legs.length) return res.status(404).json({ error: `No schedule found for ${number} on ${date}.` });
+    res.setHeader('Cache-Control', 's-maxage=3600, stale-while-revalidate=86400');
+    return res.status(200).json({ number, date, legs });
+  } catch (e) {
+    return res.status(502).json({ error: 'Could not reach the flight data service.' });
+  }
+}
+
+module.exports = handler;
+module.exports.normalise = normalise;
