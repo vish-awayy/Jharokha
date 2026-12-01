@@ -193,3 +193,15 @@ body.wm-on #s-result,body.wm-on #s-search{visibility:hidden}
 #wm-fill{height:100%;background:#ffd08a;border-radius:6px;transition:width .3s}
 .wm-row{display:flex;justify-content:space-between;font-size:14px;color:var(--soft);margin:8px 0 12px}
 .wm .btnrow{align-items:center}
+
+/* ---- v4: actions under the answer ---- */
+.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+.storybtn{display:inline-flex;align-items:center;gap:10px;height:54px;padding:0 24px}
+.actions .ghostbtn{height:54px}
+@media(max-width:600px){.actions{flex-wrap:nowrap;gap:8px}.actions .storybtn{flex:1 1 auto;justify-content:center;padding:0 16px;font-size:16px;min-width:0}.actions .ghostbtn{flex:0 0 auto;padding:0 16px;font-size:15px}}
+
+/* ---- app-like on phones: safe areas, installed mode ---- */
+.screen{padding-left:max(5vw,18px,env(safe-area-inset-left));padding-right:max(5vw,18px,env(safe-area-inset-right));padding-bottom:max(48px,env(safe-area-inset-bottom))}
+.sheet{padding-bottom:max(32px,env(safe-area-inset-bottom))}
+@media(display-mode:standalone){.fine{display:none}.screen{padding-top:max(14px,env(safe-area-inset-top))}}
+html.native .fine{display:none}

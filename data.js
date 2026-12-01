@@ -77,6 +77,11 @@ const AIRCRAFT = [
   { id: 'A359', name: 'Airbus A350-900', layout: 'ABC DEF HJK', rows: 40, wing: [16, 25] },
   { id: 'A333', name: 'Airbus A330-300', layout: 'AC DEFG HK', rows: 40, wing: [15, 24] },
   { id: 'A388', name: 'Airbus A380 (main deck)', layout: 'ABC DEFG HJK', rows: 50, wing: [20, 33] },
+  { id: 'B748', name: 'Boeing 747 (main deck)', layout: 'ABC DEFG HJK', rows: 50, wing: [22, 34] },
+  { id: 'B763', name: 'Boeing 767', layout: 'AC DEF HK', rows: 36, wing: [14, 22] },
+  { id: 'B752', name: 'Boeing 757', layout: 'ABC DEF', rows: 38, wing: [12, 20] },
+  { id: 'E175', name: 'Regional jet (2-2)', layout: 'AC DF', rows: 20, wing: [7, 12] },
+  { id: 'ATR7', name: 'Turboprop (high wing)', layout: 'AC DF', rows: 18, wing: [3, 7], highWing: true },
 ];
 
 // Traveller-reported views, only where a source says so.

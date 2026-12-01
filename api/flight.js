@@ -48,7 +48,12 @@ function normalise(data) {
   })).filter(l => l.from.iata || l.from.icao);
 }
 
+// The phone app (Capacitor) loads from its own local origin, so allow just those origins
+const APP_ORIGINS = ['capacitor://localhost', 'https://localhost', 'http://localhost'];
 async function handler(req, res) {
+  const origin = req.headers && req.headers.origin;
+  if (origin && APP_ORIGINS.includes(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS'); }
+  if (req.method === 'OPTIONS') return res.status(204).end();
   const q = req.query || {};
   const number = String(q.number || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const date = String(q.date || '');

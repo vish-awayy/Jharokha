@@ -51,7 +51,7 @@ const stamp = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{
 const icsEsc = s => String(s).replace(/[\\;,]/g, m => '\\' + m).replace(/\n/g, '\\n');
 function moments() {
   const r = R(), out = [];
-  r.ev.forEach(e => { const w = where(e.p.rel); out.push({ i: e.p.i, t: e.p.t, short: cap(e.kind), sub: w === 'left' || w === 'right' ? `On your ${w}` : `${cap(w)} the plane, both sides see it`, title: `${cap(e.kind)} ${w === 'left' || w === 'right' ? 'on your ' + w : w + ' the plane'}`, dur: 20 }); });
+  r.ev.forEach(e => { const w = where(e.p.rel); out.push({ i: e.p.i, t: e.p.t, short: cap(e.kind), sub: w === 'left' || w === 'right' ? `On your ${w}` : `${w === 'ahead' ? 'Ahead of' : 'Behind'} the plane, both sides see it`, title: `${cap(e.kind)} ${w === 'left' || w === 'right' ? 'on your ' + w : (w === 'ahead' ? 'ahead of' : 'behind') + ' the plane'}`, dur: 20 }); });
   const dark = r.pts.find(p => p.el < -12 && Math.abs(p.lat) > 55);
   if (r.a.auroraMins >= 40 && dark) { const as = sideWord(r.a.auroraL >= r.a.auroraR ? 'L' : 'R'); out.push({ i: dark.i, t: dark.t, short: 'Aurora window', sub: `Look ${as}. Needs a strong aurora night`, title: `Aurora window opens (${as} side)`, dur: Math.min(240, r.a.auroraMins) }); }
   out.push({ i: r.mins, t: r.dep + r.mins * 6e4, title: `Landing in ${r.d.city}`, dur: 10, landing: true });

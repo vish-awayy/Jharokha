@@ -114,15 +114,17 @@ function apFromApi(x) {
 }
 function acFromModel(m) {
   const s = String(m || '').toUpperCase(), t = id => Object.assign({}, acOf(id), { name: m || acOf(id).name });
+  if (/ATR|DASH|Q400|DHC|TURBOPROP|SAAB/.test(s)) return t('ATR7'); if (/EMBRAER|E1[79]\d|E2|ERJ|CRJ|CANADAIR/.test(s)) return t('E175');
+  if (/747/.test(s)) return t('B748'); if (/767/.test(s)) return t('B763'); if (/757/.test(s)) return t('B752');
   if (/787/.test(s)) return t('B789'); if (/777/.test(s)) return t('B77W'); if (/A?350/.test(s)) return t('A359');
-  if (/A?330|A?339/.test(s)) return t('A333'); if (/A?380/.test(s)) return t('A388'); if (/A?321/.test(s)) return t('A321');
+  if (/A?3[34]\d/.test(s)) return t('A333'); if (/A?380/.test(s)) return t('A388'); if (/A?321/.test(s)) return t('A321');
   if (/A?32[0N]|A?319/.test(s)) return t('A320'); if (/A?220|BCS/.test(s)) return t('A220'); if (/MAX|7M8|38M/.test(s)) return t('B38M');
   if (/737/.test(s)) return t('B738');
   return Object.assign({}, acOf('A320'), { name: m ? m + ' (generic cabin)' : 'Aircraft not confirmed yet' });
 }
 function useLeg(leg, number) {
   const o = apFromApi(leg.from), d = apFromApi(leg.to);
-  if (!o || !d) { $('#err').textContent = `We can't place ${leg.from.iata || leg.from.icao} or ${leg.to.iata || leg.to.icao} on the map yet. Try entering the route instead.`; return false; }
+  if (!o || !d) { const miss = [!o && (leg.from.iata || leg.from.icao), !d && (leg.to.iata || leg.to.icao)].filter(Boolean).join(' and '); $('#err').textContent = `We can't place ${miss} on the map yet. Try entering the route instead.`; return false; }
   const depS = Date.parse(leg.depUtc), arrS = Date.parse(leg.arrUtc);
   const depR = leg.depRevisedUtc ? Date.parse(leg.depRevisedUtc) : NaN, arrR = leg.arrRevisedUtc ? Date.parse(leg.arrRevisedUtc) : NaN;
   const dep = isNaN(depR) ? depS : depR, arr = isNaN(arrR) ? arrS : arrR;
@@ -132,8 +134,13 @@ function useLeg(leg, number) {
 }
 // Which airport's clock to use for a moment: the nearer end of the flight
 function zoneFor(i, mins, o, d) { return i < mins / 2 ? o : d; }
-function when(e, mins, o, d) { const z = zoneFor(e.p.i, mins, o, d); return `${fmtTime(e.p.t, z.tz)} ${z.city} time`; }
+function when(e, mins, o, d) {
+  const i = e.p.i, near = Math.min(i, mins - i);
+  if (near > 180) return `${hm(i)} into the flight`;
+  const z = zoneFor(i, mins, o, d); return `${fmtTime(e.p.t, z.tz)} ${z.city} time`;
+}
 const cap = s => s[0].toUpperCase() + s.slice(1);
+const rel = w => w === 'ahead' ? 'ahead of the plane' : w === 'behind' ? 'behind the plane' : 'on the ' + w;
 function pick(mode, a, ac, ev, o, d, mins) {
   let s, why = '', note = '', warn = false, at = null;
   const evSide = e => { const w = where(e.p.rel); return w === 'left' ? 'L' : w === 'right' ? 'R' : null; };
@@ -148,20 +155,20 @@ function pick(mode, a, ac, ev, o, d, mins) {
   if (mode === 'best') {
     const sideEv = ev.find(e => evSide(e));
     const land = NOTES.filter(n => n.ap === d.code && n.when === 'arr' && (n.side === 'L' || n.side === 'R') && (n.rw ? n.rw === d.def : n.fromWest ? o.lon < 135 : false));
-    if (sideEv) { s = evSide(sideEv); at = sideEv.p.i; why = `${cap(sideEv.kind)} on your side at ${when(sideEv, mins, o, d)}.`; }
+    if (sideEv) { s = evSide(sideEv); at = sideEv.p.i; const w = when(sideEv, mins, o, d); why = `${cap(sideEv.kind)} on your side, ${/into/.test(w) ? w : 'at ' + w}.`; }
     else if (a.auroraMins >= 40) { s = a.auroraL >= a.auroraR ? 'L' : 'R'; why = `${hm(a.auroraMins)} of dark northern sky on your side. Aurora if it's a strong night.`; }
     else if (a.goldL + a.goldR >= 6) { s = a.goldL >= a.goldR ? 'L' : 'R'; why = `Golden light on your side for ${hm(Math.max(a.goldL, a.goldR))}.`; }
     else if (land.length) { s = land[0].side; at = Math.max(0, mins - 8); why = `Best for the landing: ${land[0].text.replace(/^(Left|Right) side: /, '')}`; }
-    else if (ev.length) { shade(); at = ev[0].p.i; why = `${cap(ev[0].kind)} at ${when(ev[0], mins, o, d)}, ${where(ev[0].p.rel)} the plane, so both sides see it. You get the shadier one.`; }
+    else if (ev.length) { shade(); at = ev[0].p.i; why = `${cap(ev[0].kind)} ${rel(where(ev[0].p.rel))} (${when(ev[0], mins, o, d)}), so both sides see it. You get the shadier side.`; }
     else { shade(); why = 'No sunrise or sunset on this flight. ' + why; }
     const mine = s === 'L' ? a.directL : a.directR, theirs = s === 'L' ? a.directR : a.directL;
     if (mine > theirs + 20) warn = true;
   }
-  else if (mode === 'golden' && a.goldL + a.goldR >= 4) { s = a.goldL >= a.goldR ? 'L' : 'R'; const e = ev.find(x => evSide(x) === s); if (e) at = e.p.i; why = e ? `${cap(e.kind)} on your side at ${when(e, mins, o, d)}.` : `Golden light on your side for ${hm(s === 'L' ? a.goldL : a.goldR)}.`; }
+  else if (mode === 'golden' && a.goldL + a.goldR >= 4) { s = a.goldL >= a.goldR ? 'L' : 'R'; const e = ev.find(x => evSide(x) === s); if (e) at = e.p.i; why = e ? `${cap(e.kind)} on your side, ${when(e, mins, o, d).replace(/^(\d\d:\d\d)/, 'at $1')}.` : `Golden light on your side for ${hm(s === 'L' ? a.goldL : a.goldR)}.`; }
   else if (mode === 'aurora' && a.auroraMins >= 20) { s = a.auroraL >= a.auroraR ? 'L' : 'R'; why = `${hm(a.auroraMins)} of dark northern sky on your side. It still needs a strong aurora night.`; }
   else { if (mode !== 'shade') note = { golden: 'No sunrise or sunset on this flight, so this is the shade pick.', aurora: 'Too little dark northern sky for an aurora, so this is the shade pick.', glory: 'Showing the shade pick.' }[mode] || ''; shade(); }
   const letters = ac.layout.replace(/ /g, ''), letter = s === 'L' ? letters[0] : letters[letters.length - 1];
-  return { s, letter, row: Math.max(4, ac.wing[0] - 4), why, note, warn, at };
+  return { s, letter, row: ac.highWing ? ac.wing[1] + 2 : Math.max(4, ac.wing[0] - 4), why, note, warn, at };
 }
 
 // ---------------- result screen ----------------
@@ -173,11 +180,11 @@ async function submit() {
     if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(num)) { $('#err').textContent = 'Type a flight number like AI 173 or BA 286.'; return; }
     state.fnum = num; const btn = $('#go'); btn.disabled = true; btn.textContent = 'Looking up your flight';
     let data = null;
-    try { const r = await fetch(`/api/flight?number=${encodeURIComponent(num)}&date=${state.date}`); data = await r.json(); if (!r.ok) throw new Error(data && data.error); }
+    try { const r = await fetch(`${window.JK_API_BASE || ''}/api/flight?number=${encodeURIComponent(num)}&date=${state.date}`); data = await r.json(); if (!r.ok) throw new Error(data && data.error); }
     catch (e) { $('#err').textContent = (e && e.message) || 'Could not look up that flight. Try again, or enter the route instead.'; btn.disabled = false; btn.textContent = 'Find my seat'; return; }
     btn.disabled = false; btn.textContent = 'Find my seat';
     if (data.legs.length > 1) {
-      $('#legs').innerHTML = '<span class="try">This flight has more than one leg. Pick yours:</span> ' + data.legs.map((l, i) => `<button type="button" class="pill" data-leg="${i}">${esc(l.from.iata || l.from.icao)} to ${esc(l.to.iata || l.to.icao)}${l.depLocal ? ' · ' + esc(l.depLocal.slice(5, 16).replace(' ', ', ')) : ''}</button>`).join('');
+      $('#legs').innerHTML = '<span class="try">This flight has more than one leg. Pick yours:</span> ' + data.legs.map((l, i) => `<button type="button" class="pill" data-leg="${i}">${esc(l.from.iata || l.from.icao)} to ${esc(l.to.iata || l.to.icao)}${l.depLocal ? ' · ' + esc(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(l.depLocal.slice(0, 10) + 'T12:00Z')) + ', ' + l.depLocal.slice(11, 16)) : ''}</button>`).join('');
       $('#legs').onclick = e => { const b = e.target.closest('[data-leg]'); if (b && useLeg(data.legs[+b.dataset.leg], num)) submit2(); };
       return;
     }
@@ -228,7 +235,7 @@ function renderResult() {
   $('#rl2').textContent = `${date} · ${fmtTime(dep, o.tz)} · ${ac.name}${f && f.late > 0 ? ` · ${hm(f.late)} late` : ''}`;
   $('#seat').innerHTML = `<small>Sit in</small>${p.row}${p.letter}`;
   const letters = ac.layout.replace(/ /g, ''), L = p.s === 'L' ? letters[0] : letters[letters.length - 1];
-  $('#side').innerHTML = `${cap(sideWord(p.s))} window, ahead of the wing.<span class="backup" style="display:block">Backup: any ${L} seat outside rows ${ac.wing[0]} to ${ac.wing[1]}.</span>`;
+  $('#side').innerHTML = ac.highWing ? `${cap(sideWord(p.s))} window, behind the propellers.<span class="backup" style="display:block">Backup: any ${L} seat behind row ${ac.wing[1]}.</span>` : `${cap(sideWord(p.s))} window, ahead of the wing.<span class="backup" style="display:block">Backup: any ${L} seat outside rows ${ac.wing[0]} to ${ac.wing[1]}.</span>`;
   $('#why').textContent = p.why + (p.note ? ' ' + p.note : '');
   $('#chiprow').innerHTML = (p.warn ? '<button type="button" class="chip2" id="warnchip">More sun on this side. Switch to Shade</button>' : '') + (f && !f.aircraftKnown ? '<span class="chip2" style="cursor:default">Aircraft not confirmed yet</span>' : '');
   const w = $('#warnchip'); if (w) w.addEventListener('click', () => setMode('shade'));
@@ -242,18 +249,19 @@ function renderTiles() {
   const mine = p.s === 'L' ? a.directL : a.directR, theirs = p.s === 'L' ? a.directR : a.directL;
   const e0 = ev[0], z0 = e0 ? zoneFor(e0.p.i, mins, o, d) : null;
   const first = a.day >= mins && mins > 300 ? { k: 'Endless day', v: 'All flight', s: 'The sun never sets' }
-    : e0 ? { k: cap(e0.kind), v: fmtTime(e0.p.t, z0.tz), s: `${z0.city} time · ${where(e0.p.rel) === 'ahead' || where(e0.p.rel) === 'behind' ? where(e0.p.rel) : where(e0.p.rel) + ' side'}` }
+    : e0 ? (() => { const w = when(e0, mins, o, d), far = /into/.test(w), side = where(e0.p.rel) === 'ahead' || where(e0.p.rel) === 'behind' ? where(e0.p.rel) : where(e0.p.rel) + ' side'; return { k: cap(e0.kind), v: far ? hm(e0.p.i) + ' in' : fmtTime(e0.p.t, z0.tz), s: far ? cap(side) : `${z0.city} time · ${side}` }; })()
     : { k: 'In the sky', v: a.day ? 'Daylight' : 'Night', s: 'No sunrise or sunset' };
   let land;
   const wf = windFrom();
   if (!d.rw) land = { v: 'No data yet', s: `${d.code} coming soon` };
   else if (wf != null) { const b = landingDir(d, wf), n = NOTES.find(x => x.ap === d.code && x.when === 'arr' && x.rw === b.id && x.side !== 'either'); land = { v: `Runway ${b.id}`, s: n ? `${sideWord(n.side) === 'left' ? 'Left' : 'Right'} side for the view` : `Wind from the ${compass(wf)}` }; }
+  else if (state.windAuto) land = { v: 'Light winds', s: d.def ? `Usually runway ${d.def}` : 'Runway is a toss-up' };
   else if (d.def) land = { v: `Runway ${d.def}`, s: 'Usual runway' };
-  else land = { v: 'Wind decides', s: 'Tap to pick the wind' };
+  else land = { v: 'Wind decides', s: 'Forecast opens 2 weeks out' };
   const h = tzShift();
   const T = (id, k, v, s, cls = '', extra = '') => `<button type="button" class="glass tile ${cls}" data-sheet="${id}"><span class="k">${k}</span><span class="v">${v}</span>${extra}${s ? `<span class="s">${s}</span>` : ''}</button>`;
   $('#tiles').innerHTML =
-    T('timeline', 'Sun on your side', mine ? hm(mine) : 'None', `${theirs ? hm(theirs) : 'None'} on the other side`) +
+    (a.day === 0 ? T('timeline', 'Sun', 'Dark all the way', 'A night flight') : !mine && !theirs ? T('timeline', 'Sun on your side', 'None', 'Sun stays ahead or behind') : T('timeline', 'Sun on your side', mine ? hm(mine) : 'None', `${theirs ? hm(theirs) : 'None'} on the other side`)) +
     T('moments', first.k, first.v, first.s) +
     T('landing', `Landing in ${esc(d.city)}`, land.v, land.s) +
     T('cabin', 'Cabin', esc(ac.name.replace('Airbus ', '').replace('Boeing ', '').replace(' (generic cabin)', '')), ac.dimmable ? 'Dimmable windows' : `Wing: rows ${ac.wing[0]} to ${ac.wing[1]}`) +
@@ -263,6 +271,8 @@ function renderTiles() {
     T('share', 'Share', 'Make a story card', '', 'full', `<div class="mini" style="background:${strip(30)}"></div>`);
 }
 $('#sharebtn').addEventListener('click', () => openSheet('share'));
+$('#storybtn').addEventListener('click', () => openSheet('share'));
+$('#wmbtn').addEventListener('click', () => { if (JK.openWM) JK.openWM(); });
 $('#tiles').addEventListener('click', e => { const t = e.target.closest('[data-sheet]'); if (!t) return; if (t.dataset.sheet === 'window') { if (JK.openWM) JK.openWM(); return; } openSheet(t.dataset.sheet); });
 
 // ---------------- plane + scrub ----------------
@@ -420,9 +430,9 @@ function delayHtml() {
   const b = base.pick, n = run.pick, out = [];
   out.push(b.s === n.s ? `You still sit on the ${sideWord(n.s)}.` : `Switch to the ${sideWord(n.s)}: seat ${n.row}${n.letter}.`);
   const bs = base.ev.find(e => e.kind === 'sunset'), ns = run.ev.find(e => e.kind === 'sunset');
-  if (bs && ns) out.push(`Sunset is now at ${when(ns, run.mins, run.o, run.d)}, ${where(ns.p.rel)} of the plane.`);
+  if (bs && ns) { const w = when(ns, run.mins, run.o, run.d); out.push(`Sunset is now ${/into/.test(w) ? w : 'at ' + w}, ${rel(where(ns.p.rel))}.`); }
   else if (bs && !ns) out.push('You no longer see the sunset in the air.');
-  else if (!bs && ns) out.push(`You now catch a sunset, ${where(ns.p.rel)} of the plane.`);
+  else if (!bs && ns) out.push(`You now catch a sunset, ${rel(where(ns.p.rel))}.`);
   return `<div class="item"><b>With a ${hm(state.delay)} delay</b><p>${esc(out.join(' '))}</p></div>`;
 }
 const SHEETS = {
@@ -430,7 +440,7 @@ const SHEETS = {
     after: () => { const el = $('#tl'); el.innerHTML = timelineSvg(Math.max(320, el.clientWidth)); body.querySelectorAll('[data-d]').forEach(b => b.addEventListener('click', () => { state.delay = +b.dataset.d; run = compute(state.delay); body.querySelectorAll('[data-d]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#dbody').innerHTML = delayHtml(); el.innerHTML = timelineSvg(Math.max(320, el.clientWidth)); renderResult(); })); } },
   moments: { html: () => {
     const { ev, a, o, d } = run, it = [];
-    ev.forEach(e => { const w = where(e.p.rel); it.push([e.kind === 'sunset' ? 'Sunset' : 'Sunrise', when(e, run.mins, o, d), w === 'ahead' || w === 'behind' ? `Sun ${w} the plane, so both sides catch the glow.` : `Best from the ${w} side.`]); });
+    ev.forEach(e => { const w = where(e.p.rel); it.push([e.kind === 'sunset' ? 'Sunset' : 'Sunrise', when(e, run.mins, o, d), w === 'ahead' || w === 'behind' ? `Sun ${rel(w)}, so both sides catch the glow.` : `Best from the ${w} side.`]); });
     if (ev.filter(e => e.kind === 'sunset').length > 1) it.unshift(['Two sunsets', 'Rare', 'You will watch the sun go down twice.']);
     if (a.day >= run.mins && run.mins > 300) it.unshift(['Endless day', 'All flight', 'You chase the sun and it never sets.']);
     if (a.gloryL + a.gloryR >= 10) { const s = a.gloryL >= a.gloryR ? 'L' : 'R'; it.push(['Glory chance', `${s === 'L' ? a.gloryL : a.gloryR} cruise min`, `With clouds below, look for a ring of colour around the plane's shadow on the ${sideWord(s)}.`]); }
@@ -455,5 +465,6 @@ const JK = window.JK = {
   get run() { return run; }, state, $, esc, hm, cap, when, zoneFor, sideWord, tzShift, skyMid, pal, ZEN, HOR, rgb, mix,
   SHEETS, openSheet, closeSheet, get body() { return body; }, store, setSky, renderNow, hooks: [],
 };
-if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+if (window.JK_API_BASE) document.documentElement.classList.add('native');
+if (!window.JK_API_BASE && 'serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

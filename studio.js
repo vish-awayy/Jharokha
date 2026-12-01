@@ -54,7 +54,7 @@ function facts() {
   const h = JK.tzShift(), sunsets = ev.filter(e => e.kind === 'sunset').length, sunrises = ev.length - sunsets;
   const km = Math.round(kmOf(gcDist(o, d))).toLocaleString('en');
   const highlight = a.day >= mins && mins > 300 ? 'Chasing the sun. It never sets on this flight.'
-    : ev.length ? `${ev[0].kind === 'sunset' ? 'Sunset' : 'Sunrise'} at ${when(ev[0], mins, o, d)}`
+    : ev.length ? (w => `${ev[0].kind === 'sunset' ? 'Sunset' : 'Sunrise'} ${/into/.test(w) ? w : 'at ' + w}`)(when(ev[0], mins, o, d))
     : a.day ? 'Daylight all the way' : 'A night flight under the stars';
   const daysTo = Math.ceil((dep - Date.now()) / 864e5);
   const countdown = daysTo > 1 ? `In ${daysTo} days` : daysTo === 1 ? 'Tomorrow' : dep > Date.now() ? 'Today' : null;

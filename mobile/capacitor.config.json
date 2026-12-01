@@ -1,0 +1,8 @@
+{
+  "appId": "app.jharokha",
+  "appName": "Jharokha",
+  "webDir": "www",
+  "backgroundColor": "#0d1838",
+  "ios": { "contentInset": "never" },
+  "android": { "backgroundColor": "#0d1838" }
+}

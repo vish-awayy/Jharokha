@@ -30,6 +30,7 @@ No framework and no build step.
 | `studio.js` | Story cards and the moving story |
 | `extras.js` | Badges, window mode, calendar reminders |
 | `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and home-screen install |
+| `mobile/` | iOS and Android app wrapper (Capacitor); see `mobile/README.md` |
 | `engine.js` | Sun position, great-circle route, seat scoring |
 | `data.js` | Airports, aircraft cabin templates, sourced view notes |
 | `api/flight.js` | Vercel serverless function that calls AeroDataBox |
