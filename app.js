@@ -127,7 +127,7 @@ function useLeg(leg, number) {
   const depR = leg.depRevisedUtc ? Date.parse(leg.depRevisedUtc) : NaN, arrR = leg.arrRevisedUtc ? Date.parse(leg.arrRevisedUtc) : NaN;
   const dep = isNaN(depR) ? depS : depR, arr = isNaN(arrR) ? arrS : arrR;
   if (isNaN(dep) || isNaN(arr) || arr <= dep) { $('#err').textContent = 'The schedule for this flight is incomplete. Try entering the route instead.'; return false; }
-  state.flight = { o, d, ac: acFromModel(leg.aircraft), mins: Math.round((arr - dep) / 6e4), dep, number: leg.number || number, airline: leg.airline, late: isNaN(depR) ? 0 : Math.round((depR - depS) / 6e4), aircraftKnown: !!leg.aircraft };
+  state.leg = leg; state.flight = { o, d, ac: acFromModel(leg.aircraft), mins: Math.round((arr - dep) / 6e4), dep, number: leg.number || number, airline: leg.airline, late: isNaN(depR) ? 0 : Math.round((depR - depS) / 6e4), aircraftKnown: !!leg.aircraft };
   return true;
 }
 // Which airport's clock to use for a moment: the nearer end of the flight
@@ -190,7 +190,7 @@ function submit2() {
   if (!r) { $('#err').textContent = 'Choose two different airports from the list.'; return; }
   state.delay = 0; run = r; base = r; state.minute = startMinute(r);
   store.set('form', { o: state.o, d: state.d, date: state.date, time: state.time, ac: state.ac, mode: state.mode, fnum: state.fnum, useRoute: state.useRoute });
-  if (state.flight && !state.useRoute) addRecent({ fnum: state.fnum, date: state.date, label: `${state.flight.number} · ${state.flight.o.code} to ${state.flight.d.code}` });
+  if (state.flight && !state.useRoute) addRecent({ fnum: state.fnum, date: state.date, label: `${state.flight.number} · ${state.flight.o.code} to ${state.flight.d.code}`, leg: state.leg });
   state.wind = 'unknown'; state.windAuto = null;
   stopIdle(); $('#s-search').classList.add('hidden'); $('#s-result').classList.remove('hidden'); window.scrollTo(0, 0);
   renderResult(); fetchWind();
@@ -202,7 +202,7 @@ function renderRecent() {
   const list = state.useRoute ? [] : getRecent();
   $('#recent').innerHTML = list.map((r, i) => `<button type="button" data-r="${i}">${esc(r.label)} · ${esc(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(r.date + 'T12:00Z')))}</button>`).join('');
 }
-$('#recent').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = getRecent()[+b.dataset.r]; state.fnum = r.fnum; state.date = r.date; fillForm(); submit(); });
+$('#recent').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; const r = getRecent()[+b.dataset.r]; state.fnum = r.fnum; state.date = r.date; state.useRoute = false; fillForm(); if (r.leg && useLeg(r.leg, r.fnum)) submit2(); else submit(); });
 // Wind forecast at the arrival airport and hour (Open-Meteo, no key needed)
 async function fetchWind() {
   const r = run; if (!r || !r.d.rw) return;
@@ -233,6 +233,7 @@ function renderResult() {
   $('#chiprow').innerHTML = (p.warn ? '<button type="button" class="chip2" id="warnchip">More sun on this side. Switch to Shade</button>' : '') + (f && !f.aircraftKnown ? '<span class="chip2" style="cursor:default">Aircraft not confirmed yet</span>' : '');
   const w = $('#warnchip'); if (w) w.addEventListener('click', () => setMode('shade'));
   fillForm(); renderTiles(); renderNow();
+  JK.hooks.forEach(f => { try { f(); } catch (e) { console.error(e); } });
 }
 function strip(n = 20) { return 'linear-gradient(90deg,' + Array.from({ length: n + 1 }, (_, k) => skyMid(run.pts[Math.round(k / n * (run.pts.length - 1))].el) + ` ${k / n * 100}%`).join(',') + ')'; }
 function tzShift() { let h = (tzOffset(run.dep, run.d.tz) - tzOffset(run.dep, run.o.tz)) / 36e5; if (h > 12) h -= 24; if (h < -12) h += 24; return h; }
@@ -258,10 +259,11 @@ function renderTiles() {
     T('cabin', 'Cabin', esc(ac.name.replace('Airbus ', '').replace('Boeing ', '').replace(' (generic cabin)', '')), ac.dimmable ? 'Dimmable windows' : `Wing: rows ${ac.wing[0]} to ${ac.wing[1]}`) +
     T('route', 'Route', `${Math.round(kmOf(gcDist(o, d))).toLocaleString('en')} km`, `${hm(mins)} in the air`) +
     T('clock', 'Body clock', Math.abs(h) < 3 ? 'Easy' : `${h > 0 ? '+' : ''}${h}h`, Math.abs(h) < 3 ? 'Few time zones' : `Light plan for flying ${h > 0 ? 'east' : 'west'}`) +
+    (JK.extraTiles ? JK.extraTiles() : '') +
     T('share', 'Share', 'Make a story card', '', 'full', `<div class="mini" style="background:${strip(30)}"></div>`);
 }
 $('#sharebtn').addEventListener('click', () => openSheet('share'));
-$('#tiles').addEventListener('click', e => { const t = e.target.closest('[data-sheet]'); if (t) openSheet(t.dataset.sheet); });
+$('#tiles').addEventListener('click', e => { const t = e.target.closest('[data-sheet]'); if (!t) return; if (t.dataset.sheet === 'window') { if (JK.openWM) JK.openWM(); return; } openSheet(t.dataset.sheet); });
 
 // ---------------- plane + scrub ----------------
 function renderNow() {
@@ -448,110 +450,10 @@ const SHEETS = {
     after: () => $('#copy').addEventListener('click', async () => { const p = run.pick; const t = `${run.o.code} to ${run.d.code}: sit in ${p.row}${p.letter}. ${p.why}`; try { await navigator.clipboard.writeText(t); $('#copy').textContent = 'Copied'; } catch (e) { $('#copy').textContent = 'Copy is blocked here'; } }) },
 };
 
-// ---------------- share studio (1080 x 1920 story cards) ----------------
-const SH = { tpl: 'before', photo: null, seat: true };
-function skyStops(ctx, x0, y0, x1, y1, n = 24) { const g = ctx.createLinearGradient(x0, y0, x1, y1); for (let k = 0; k <= n; k++) g.addColorStop(k / n, skyMid(run.pts[Math.round(k / n * (run.pts.length - 1))].el)); return g; }
-function txt(ctx, s, x, y, size, weight = 400, alpha = 1, align = 'left', ls = 0) { ctx.font = `${weight} ${size}px Inter, system-ui, sans-serif`; ctx.fillStyle = `rgba(255,255,255,${alpha})`; ctx.textAlign = align; try { ctx.letterSpacing = ls + 'px'; } catch (e) {} ctx.fillText(s, x, y); try { ctx.letterSpacing = '0px'; } catch (e) {} }
-function brand(ctx, W) { ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(90, 168); ctx.lineTo(90, 128); ctx.arc(112, 128, 22, Math.PI, 0); ctx.lineTo(134, 168); ctx.stroke(); ctx.fillStyle = '#ffb25e'; ctx.beginPath(); ctx.arc(112, 140, 8, 0, 7); ctx.fill(); ctx.restore(); txt(ctx, 'jharokha', 156, 160, 38, 500, .95); }
-function stripBar(ctx, x, y, w, h, marker) {
-  ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.clip(); ctx.fillStyle = skyStops(ctx, x, 0, x + w, 0); ctx.fillRect(x, y, w, h); ctx.restore();
-  ctx.strokeStyle = 'rgba(255,255,255,.5)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.roundRect(x, y, w, h, h / 2); ctx.stroke();
-  run.ev.forEach(e => { const ex = x + e.p.i / run.mins * w; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex, y + h / 2, 7, 0, 7); ctx.fill(); txt(ctx, e.kind, ex, y + h + 40, 26, 400, .85, 'center'); });
-  if (marker != null) { const mx = x + marker / run.mins * w; ctx.fillStyle = '#fff'; ctx.fillRect(mx - 2, y - 14, 4, h + 28); }
-}
-function cardFacts() {
-  const { o, d, dep, mins, a, ev, pick: p } = run;
-  const day = new Intl.DateTimeFormat('en-GB', { timeZone: o.tz, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(dep));
-  const h = tzShift(), sunsets = ev.filter(e => e.kind === 'sunset').length, sunrises = ev.length - sunsets;
-  const km = Math.round(kmOf(gcDist(o, d))).toLocaleString('en');
-  const highlight = a.day >= mins && mins > 300 ? 'Chasing the sun. It never sets on this flight.'
-    : ev.length ? `${ev[0].kind === 'sunset' ? 'Sunset' : 'Sunrise'} at ${when(ev[0], mins, o, d)}, ${where(ev[0].p.rel) === 'ahead' || where(ev[0].p.rel) === 'behind' ? where(ev[0].p.rel) + ' the plane' : 'on the ' + where(ev[0].p.rel)}`
-    : a.day ? 'Daylight all the way' : 'A night flight under the stars';
-  return { day, h, sunsets, sunrises, km, highlight, seat: `${p.row}${p.letter}` };
-}
-function drawBefore(ctx, W, H) {
-  const { o, d, dep, mins } = run, f = cardFacts();
-  ctx.fillStyle = skyStops(ctx, 0, 0, 0, H); ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = 'rgba(8,14,34,.28)'; ctx.fillRect(0, 0, W, H);
-  brand(ctx, W);
-  txt(ctx, 'Taking off', 90, 420, 44, 400, .85);
-  txt(ctx, o.code, 84, 640, 230, 200, 1, 'left', -8);
-  txt(ctx, `${o.city} · ${fmtTime(dep, o.tz)}`, 92, 715, 40, 400, .85);
-  ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.7)'; ctx.lineWidth = 4; ctx.setLineDash([2, 18]); ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(140, 790); ctx.lineTo(140, 1010); ctx.stroke(); ctx.restore();
-  ctx.save(); ctx.translate(140, 900); ctx.rotate(Math.PI); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(0, -34); ctx.lineTo(8, -10); ctx.lineTo(34, 6); ctx.lineTo(34, 14); ctx.lineTo(8, 6); ctx.lineTo(6, 26); ctx.lineTo(14, 34); ctx.lineTo(-14, 34); ctx.lineTo(-6, 26); ctx.lineTo(-8, 6); ctx.lineTo(-34, 14); ctx.lineTo(-34, 6); ctx.lineTo(-8, -10); ctx.closePath(); ctx.fill(); ctx.restore();
-  txt(ctx, d.code, 84, 1250, 230, 200, 1, 'left', -8);
-  txt(ctx, `${d.city} · ${fmtTime(dep + mins * 6e4, d.tz)} local`, 92, 1325, 40, 400, .85);
-  ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.roundRect(70, 1450, W - 140, 330, 40); ctx.fill();
-  const cols = [['Date', f.day], ['In the sky', hm(mins)], SH.seat ? ['Seat', f.seat] : ['Distance', f.km + ' km']];
-  cols.forEach(([k, v], i) => { const x = 120 + i * 300; txt(ctx, k, x, 1530, 30, 400, .7); txt(ctx, v, x, 1595, 50, 400, 1); });
-  txt(ctx, f.highlight, 120, 1710, 34, 400, .92);
-}
-function drawAfter(ctx, W, H) {
-  const { d, mins } = run, f = cardFacts();
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a1230'); g.addColorStop(1, skyMid(run.pts[run.pts.length - 1].el)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  brand(ctx, W);
-  txt(ctx, 'Landed in', 90, 430, 56, 300, .85);
-  txt(ctx, d.city, 84, 590, d.city.length > 9 ? 150 : 190, 200, 1, 'left', -6);
-  stripBar(ctx, 90, 720, W - 180, 110);
-  txt(ctx, 'The sky outside my window, start to finish', 90, 930, 30, 400, .7);
-  const stats = [[hm(mins), 'in the sky'], [f.km + ' km', 'flown'], [Math.abs(f.h) < 1 ? 'Same' : `${f.h > 0 ? '+' : ''}${f.h}h`, 'time zones'], [`${f.sunsets} · ${f.sunrises}`, 'sunsets · sunrises']];
-  stats.forEach(([v, k], i) => { const x = 90 + (i % 2) * 460, y = 1120 + Math.floor(i / 2) * 230; txt(ctx, v, x, y, 96, 200, 1, 'left', -3); txt(ctx, k, x + 4, y + 56, 32, 400, .75); });
-  txt(ctx, `${run.o.code} to ${d.code} · ${f.day}${SH.seat ? ' · seat ' + f.seat : ''}`, 90, 1760, 34, 400, .85);
-}
-function drawPhoto(ctx, W, H) {
-  const f = cardFacts(), p = run.pts[Math.min(state.minute, run.pts.length - 1)];
-  if (SH.photo) { const im = SH.photo, s = Math.max(W / im.width, H / im.height), w = im.width * s, h = im.height * s; ctx.drawImage(im, (W - w) / 2, (H - h) / 2, w, h); }
-  else { ctx.fillStyle = skyStops(ctx, 0, 0, 0, H); ctx.fillRect(0, 0, W, H); txt(ctx, 'Add your window photo', W / 2, H / 2 - 40, 52, 300, .9, 'center'); txt(ctx, 'Tap "Choose photo" below', W / 2, H / 2 + 20, 34, 400, .7, 'center'); }
-  const g = ctx.createLinearGradient(0, H * .5, 0, H); g.addColorStop(0, 'rgba(6,10,26,0)'); g.addColorStop(1, 'rgba(6,10,26,.78)'); ctx.fillStyle = g; ctx.fillRect(0, H * .5, W, H * .5);
-  const gt = ctx.createLinearGradient(0, 0, 0, 300); gt.addColorStop(0, 'rgba(6,10,26,.45)'); gt.addColorStop(1, 'rgba(6,10,26,0)'); ctx.fillStyle = gt; ctx.fillRect(0, 0, W, 300);
-  brand(ctx, W);
-  txt(ctx, `${run.o.code} → ${run.d.code}`, 84, 1410, 140, 200, 1, 'left', -4);
-  const lat = `${Math.abs(p.lat).toFixed(0)}°${p.lat >= 0 ? 'N' : 'S'} ${Math.abs(p.lon).toFixed(0)}°${p.lon >= 0 ? 'E' : 'W'}`;
-  const sun = !p.up ? 'night outside' : `sun ${Math.max(0, Math.round(p.el))}° up, ${where(p.rel)}`;
-  const zt = state.minute < run.mins / 2 ? run.o : run.d;
-  txt(ctx, `${fmtTime(p.t, zt.tz)} ${zt.code} time · near ${lat} · ${sun}`, 92, 1480, 32, 400, .88);
-  stripBar(ctx, 90, 1560, W - 180, 56, state.minute);
-  txt(ctx, `${f.day} · ${hm(run.mins)} flight${SH.seat ? ' · seat ' + f.seat : ''}`, 92, 1760, 32, 400, .8);
-}
-async function paintCard() {
-  const c = $('#card'); if (!c) return; const ctx = c.getContext('2d'), W = 1080, H = 1920;
-  try { await document.fonts.load('200 100px Inter'); await document.fonts.load('400 40px Inter'); } catch (e) {}
-  ctx.clearRect(0, 0, W, H);
-  ({ before: drawBefore, photo: drawPhoto, after: drawAfter })[SH.tpl](ctx, W, H);
-}
-function shareHtml() {
-  const tabs = [['before', 'Before you fly'], ['photo', 'Window photo'], ['after', 'After landing']];
-  return `<h2 id="sheet-title">Share your flight</h2><p class="lead">Story-sized cards, painted in your flight's own sky. Nothing is uploaded: the photo stays on your device.</p>
-  <div class="chips">${tabs.map(([k, t]) => `<button type="button" class="pill" data-tpl="${k}" aria-pressed="${SH.tpl === k}">${t}</button>`).join('')}</div>
-  <div class="studio"><canvas id="card" width="1080" height="1920" aria-label="Story card preview"></canvas>
-  <div class="studio-side">
-    <div id="photo-ctl" class="${SH.tpl === 'photo' ? '' : 'hidden'}"><label class="filebtn">Choose photo<input type="file" id="photo" accept="image/*"></label><p class="src">The card uses the moment on the flight slider, so move it to when you took the photo.</p></div>
-    <label class="toggle"><input type="checkbox" id="showseat" ${SH.seat ? 'checked' : ''}> Show my seat</label>
-    <div class="btnrow"><button type="button" class="go" id="sharenow">Share</button><button type="button" class="ghostbtn" id="save">Save image</button></div>
-    <p class="src" id="savemsg"></p>
-    <div id="fallback"></div>
-  </div></div>`;
-}
-SHEETS.share = { html: shareHtml, after: () => {
-  paintCard();
-  body.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => { SH.tpl = b.dataset.tpl; body.querySelectorAll('[data-tpl]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#photo-ctl').classList.toggle('hidden', SH.tpl !== 'photo'); $('#fallback').innerHTML = ''; paintCard(); }));
-  $('#showseat').addEventListener('change', e => { SH.seat = e.target.checked; paintCard(); });
-  $('#photo').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (!f) return; const url = URL.createObjectURL(f); const im = new Image(); im.onload = () => { SH.photo = im; paintCard(); }; im.src = url; });
-  const name = () => `jharokha-${run.o.code}-${run.d.code}-${SH.tpl}.png`.toLowerCase();
-  const blobOf = () => new Promise(r => $('#card').toBlob(r, 'image/png'));
-  const save = async () => {
-    const b = await blobOf(); if (!b) return;
-    const url = URL.createObjectURL(b), link = document.createElement('a');
-    link.href = url; link.download = name(); document.body.appendChild(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
-    $('#savemsg').textContent = 'Saved. Add it to your story.';
-  };
-  const canFiles = (() => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(['x'])], 'x.png', { type: 'image/png' })] })); } catch (e) { return false; } })();
-  if (!canFiles) $('#sharenow').classList.add('hidden');
-  $('#sharenow').addEventListener('click', async () => {
-    const b = await blobOf(); if (!b) return;
-    const file = new File([b], name(), { type: 'image/png' });
-    try { await navigator.share({ files: [file], title: `${run.o.code} to ${run.d.code}` }); } catch (e) { if (e && e.name !== 'AbortError') save(); }
-  });
-  $('#save').addEventListener('click', save);
-} };
+// ---------------- shared handles for studio.js and extras.js ----------------
+const JK = window.JK = {
+  get run() { return run; }, state, $, esc, hm, cap, when, zoneFor, sideWord, tzShift, skyMid, pal, ZEN, HOR, rgb, mix,
+  SHEETS, openSheet, closeSheet, get body() { return body; }, store, setSky, renderNow, hooks: [],
+};
+if ('serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

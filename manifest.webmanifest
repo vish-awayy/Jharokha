@@ -1,0 +1,14 @@
+{
+  "name": "Jharokha",
+  "short_name": "Jharokha",
+  "description": "Turn your flight into a story: the window seat with the best view, when to look out, and a card to share.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0d1838",
+  "theme_color": "#0d1838",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

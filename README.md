@@ -10,7 +10,12 @@ A *jharokha* is the carved window of Rajasthani and Mughal buildings, made to wa
 - **Best view**: picks the most special moment on your flight (a sunset on your side, an aurora window, the landing view) and the seat to see it from.
 - **Sun engine**: minute-by-minute sun position against the plane's heading, in the browser.
 - **Living sky**: the whole screen is the sky outside your window, and it changes as you scrub through the flight.
-- **Story cards**: three 1080×1920 cards (before you fly, window photo, after landing), painted in your flight's own sky. Share straight to Instagram on phones.
+- **Story studio**: five 1080×1920 cards (Taking off, Sky pass, Route, Window photo, Landed) for Instagram stories and WhatsApp status, with your own caption or quick English/Hinglish ones. Seat hidden by default.
+- **Moving story**: a 7-second video of your flight's sky changing as the plane crosses the globe (MP4 where the browser supports it).
+- **Flight badges**: equator, date line, Arctic Circle, time traveller, chasing the sun, two sunsets, cities you pass near, and more.
+- **Window mode**: full-screen live sky with countdowns to each moment, by the clock or your phone's GPS. Keeps the screen awake.
+- **Calendar reminders**: an .ics file with alerts 10 minutes before each moment, which work in airplane mode.
+- **Installable and offline**: add to your home screen; the app shell and map are cached so it opens on the plane.
 - **Landing forecast**: the wind forecast for your arrival hour (Open-Meteo) predicts the runway and which side sees the city.
 - Cabin heatmap, body-clock light plan, delay check, recent searches.
 
@@ -21,7 +26,10 @@ No framework and no build step.
 | File | What it is |
 | --- | --- |
 | `index.html`, `styles.css` | The page and its styles |
-| `app.js` | Interface, sheets and story cards |
+| `app.js` | Search, result screen and detail sheets |
+| `studio.js` | Story cards and the moving story |
+| `extras.js` | Badges, window mode, calendar reminders |
+| `sw.js`, `manifest.webmanifest`, `icons/` | Offline support and home-screen install |
 | `engine.js` | Sun position, great-circle route, seat scoring |
 | `data.js` | Airports, aircraft cabin templates, sourced view notes |
 | `api/flight.js` | Vercel serverless function that calls AeroDataBox |
