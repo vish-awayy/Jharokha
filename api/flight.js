@@ -58,7 +58,7 @@ async function handler(req, res) {
   const number = String(q.number || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   const date = String(q.date || '');
   if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number)) return res.status(400).json({ error: 'That does not look like a flight number. Try something like AI173 or BA 286.' });
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'Pick a date.' });
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date + 'T12:00:00Z'))) return res.status(400).json({ error: 'Pick a valid date.' });
   const key = process.env.AERODATABOX_KEY;
   if (!key) return res.status(500).json({ error: 'Flight lookup is not set up yet (missing AERODATABOX_KEY on the server).' });
 

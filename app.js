@@ -8,6 +8,8 @@ const other = s => s === 'L' ? 'R' : 'L';
 const hm = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h ${String(r).padStart(2, '0')}m` : `${r}m`; };
 const store = { get(k) { try { return JSON.parse(localStorage.getItem('jk_' + k)); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem('jk_' + k, JSON.stringify(v)); } catch (e) {} } };
 const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const EMBED = new URLSearchParams(location.search).get('embed') === '1';
+if (EMBED) document.documentElement.classList.add('embed');
 
 // ---------------- sky ----------------
 const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * Math.max(0, Math.min(1, t))));
@@ -21,14 +23,15 @@ const skyMid = el => rgb(mix(pal(ZEN, el), pal(HOR, el), 0.55));
   for (let i = 0; i < 140; i++) out += `<circle cx="${r() * 1600}" cy="${r() * 760}" r="${(r() * 1.2 + .3).toFixed(2)}" fill="#fff" opacity="${(r() * .7 + .2).toFixed(2)}"/>`;
   const st = $('#stars'); st.setAttribute('viewBox', '0 0 1600 1000'); st.setAttribute('preserveAspectRatio', 'xMidYMid slice'); st.innerHTML = out;
 })();
-function setSky(el, sideSign) {
+function setSky(el, sideSign, gx) {
   const z = pal(ZEN, el), h = pal(HOR, el);
   $('#sky').style.background = `linear-gradient(180deg, ${rgb(z)} 0%, ${rgb(mix(z, h, .55))} 55%, ${rgb(h)} 100%)`;
   $('#stars').style.opacity = el < -6 ? Math.min(1, (-6 - el) / 8) : 0;
-  const x = sideSign < -0.25 ? 16 : sideSign > 0.25 ? 84 : 50;
+  const x = gx != null ? gx : sideSign < -0.25 ? 16 : sideSign > 0.25 ? 84 : 50;
   const y = el < -3 ? 110 : el < 0 ? 96 : Math.max(8, 92 - el * 1.4);
   const a = el < -3 ? 0 : el < 0 ? (el + 3) / 3 * .55 : el < 30 ? .55 : .35;
   $('#glow').style.background = `radial-gradient(circle at ${x}% ${y}%, rgba(255,214,150,${a}) 0, rgba(255,170,100,${a * .45}) 12%, rgba(255,150,90,0) 42%)`;
+  const cl = $('#clouds'); if (cl) { const day = Math.max(0, Math.min(1, (el + 6) / 14)); cl.style.opacity = (.16 + .5 * day).toFixed(2); cl.style.setProperty('--cloud', el < 2 ? `rgba(255,${190 + Math.round(day * 40)},${170 + Math.round(day * 60)},.9)` : 'rgba(255,255,255,.95)'); }
 }
 document.documentElement.style.background = '#0d1838';
 
@@ -86,9 +89,13 @@ $('#try').addEventListener('click', e => { const i = e.target.dataset.ex; if (i 
 $('#form').addEventListener('submit', e => { e.preventDefault(); submit(); });
 
 // idle sky on the search screen: a slow dusk breathing
-let idle = null, idleT = 0;
-function startIdle() { stopIdle(); const tick = () => { idleT += 0.012; setSky(2.5 + Math.sin(idleT) * 3.5, 0); }; tick(); if (!reduce) idle = setInterval(tick, 60); }
-function stopIdle() { if (idle) clearInterval(idle); idle = null; }
+let idle = null, idleT = 1.2;
+function startIdle() {
+  stopIdle(); document.body.classList.add('home');
+  const tick = () => { idleT += reduce ? 0 : 0.0079; const k = (Math.sin(idleT) + 1) / 2; setSky(-14 + 34 * k, 0, 18 + 64 * ((idleT / (2 * Math.PI)) % 1)); };
+  tick(); if (!reduce) idle = setInterval(tick, 60);
+}
+function stopIdle() { if (idle) clearInterval(idle); idle = null; document.body.classList.remove('home'); }
 startIdle();
 
 // ---------------- compute ----------------
@@ -200,8 +207,15 @@ function submit2() {
   if (state.flight && !state.useRoute) addRecent({ fnum: state.fnum, date: state.date, label: `${state.flight.number} · ${state.flight.o.code} to ${state.flight.d.code}`, leg: state.leg });
   state.wind = 'unknown'; state.windAuto = null;
   stopIdle(); $('#s-search').classList.add('hidden'); $('#s-result').classList.remove('hidden'); window.scrollTo(0, 0);
+  try { history.replaceState(null, '', flightPath() + (EMBED ? '&embed=1' : '')); } catch (e) {}
   renderResult(); fetchWind();
 }
+// Links to a flight, so it can be shared, embedded or opened from a booking email
+function flightPath() {
+  if (state.flight && !state.useRoute) return `/?flight=${encodeURIComponent(state.fnum)}&date=${state.date}`;
+  return `/?from=${state.o}&to=${state.d}&date=${state.date}&time=${encodeURIComponent(state.time)}&ac=${state.ac}`;
+}
+function flightUrl() { return location.origin + flightPath(); }
 // Recent flight searches, kept only in this browser
 function getRecent() { return store.get('recent') || []; }
 function addRecent(r) { const list = getRecent().filter(x => !(x.fnum === r.fnum && x.date === r.date)); list.unshift(r); store.set('recent', list.slice(0, 4)); }
@@ -226,7 +240,7 @@ async function fetchWind() {
 }
 const compass = d => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round(((d % 360) + 360) % 360 / 45) % 8];
 function windFrom() { if (state.wind !== 'unknown') return +state.wind; if (state.windAuto && state.windAuto.kmh >= 8) return state.windAuto.deg; return null; }
-$('#back').addEventListener('click', () => { stopPlay(); $('#s-result').classList.add('hidden'); $('#s-search').classList.remove('hidden'); fillForm(); startIdle(); });
+$('#back').addEventListener('click', () => { try { history.replaceState(null, '', '/'); } catch (e) {} stopPlay(); $('#s-result').classList.add('hidden'); $('#s-search').classList.remove('hidden'); fillForm(); startIdle(); });
 function renderResult() {
   const { o, d, pick: p, ac, dep } = run;
   const date = new Intl.DateTimeFormat('en-GB', { timeZone: o.tz, day: 'numeric', month: 'short' }).format(new Date(dep));
@@ -240,35 +254,31 @@ function renderResult() {
   $('#chiprow').innerHTML = (p.warn ? '<button type="button" class="chip2" id="warnchip">More sun on this side. Switch to Shade</button>' : '') + (f && !f.aircraftKnown ? '<span class="chip2" style="cursor:default">Aircraft not confirmed yet</span>' : '');
   const w = $('#warnchip'); if (w) w.addEventListener('click', () => setMode('shade'));
   fillForm(); renderTiles(); renderNow();
+  if (EMBED) { let c = $('#embedcta'); if (!c) { c = document.createElement('a'); c.id = 'embedcta'; c.target = '_blank'; c.rel = 'noopener'; c.className = 'go'; $('#why').after(c); } c.href = flightUrl(); c.textContent = 'See your full flight story'; }
   JK.hooks.forEach(f => { try { f(); } catch (e) { console.error(e); } });
 }
 function strip(n = 20) { return 'linear-gradient(90deg,' + Array.from({ length: n + 1 }, (_, k) => skyMid(run.pts[Math.round(k / n * (run.pts.length - 1))].el) + ` ${k / n * 100}%`).join(',') + ')'; }
 function tzShift() { let h = (tzOffset(run.dep, run.d.tz) - tzOffset(run.dep, run.o.tz)) / 36e5; if (h > 12) h -= 24; if (h < -12) h += 24; return h; }
 function renderTiles() {
-  const { a, ev, d, ac, pick: p, mins, o } = run;
-  const mine = p.s === 'L' ? a.directL : a.directR, theirs = p.s === 'L' ? a.directR : a.directL;
-  const e0 = ev[0], z0 = e0 ? zoneFor(e0.p.i, mins, o, d) : null;
-  const first = a.day >= mins && mins > 300 ? { k: 'Endless day', v: 'All flight', s: 'The sun never sets' }
-    : e0 ? (() => { const w = when(e0, mins, o, d), far = /into/.test(w), side = where(e0.p.rel) === 'ahead' || where(e0.p.rel) === 'behind' ? where(e0.p.rel) : where(e0.p.rel) + ' side'; return { k: cap(e0.kind), v: far ? hm(e0.p.i) + ' in' : fmtTime(e0.p.t, z0.tz), s: far ? cap(side) : `${z0.city} time · ${side}` }; })()
-    : { k: 'In the sky', v: a.day ? 'Daylight' : 'Night', s: 'No sunrise or sunset' };
+  const { a, d, ac, mins, o } = run;
   let land;
   const wf = windFrom();
-  if (!d.rw) land = { v: 'No data yet', s: `${d.code} coming soon` };
-  else if (wf != null) { const b = landingDir(d, wf), n = NOTES.find(x => x.ap === d.code && x.when === 'arr' && x.rw === b.id && x.side !== 'either'); land = { v: `Runway ${b.id}`, s: n ? `${sideWord(n.side) === 'left' ? 'Left' : 'Right'} side for the view` : `Wind from the ${compass(wf)}` }; }
-  else if (state.windAuto) land = { v: 'Light winds', s: d.def ? `Usually runway ${d.def}` : 'Runway is a toss-up' };
-  else if (d.def) land = { v: `Runway ${d.def}`, s: 'Usual runway' };
-  else land = { v: 'Wind decides', s: 'Forecast opens 2 weeks out' };
-  const h = tzShift();
-  const T = (id, k, v, s, cls = '', extra = '') => `<button type="button" class="glass tile ${cls}" data-sheet="${id}"><span class="k">${k}</span><span class="v">${v}</span>${extra}${s ? `<span class="s">${s}</span>` : ''}</button>`;
-  $('#tiles').innerHTML =
-    (a.day === 0 ? T('timeline', 'Sun', 'Dark all the way', 'A night flight') : !mine && !theirs ? T('timeline', 'Sun on your side', 'None', 'Sun stays ahead or behind') : T('timeline', 'Sun on your side', mine ? hm(mine) : 'None', `${theirs ? hm(theirs) : 'None'} on the other side`)) +
-    T('moments', first.k, first.v, first.s) +
-    T('landing', `Landing in ${esc(d.city)}`, land.v, land.s) +
-    T('cabin', 'Cabin', esc(ac.name.replace('Airbus ', '').replace('Boeing ', '').replace(' (generic cabin)', '')), ac.dimmable ? 'Dimmable windows' : `Wing: rows ${ac.wing[0]} to ${ac.wing[1]}`) +
-    T('route', 'Route', `${Math.round(kmOf(gcDist(o, d))).toLocaleString('en')} km`, `${hm(mins)} in the air`) +
-    T('clock', 'Body clock', Math.abs(h) < 3 ? 'Easy' : `${h > 0 ? '+' : ''}${h}h`, Math.abs(h) < 3 ? 'Few time zones' : `Light plan for flying ${h > 0 ? 'east' : 'west'}`) +
-    (JK.extraTiles ? JK.extraTiles() : '') +
-    T('share', 'Share', 'Make a story card', '', 'full', `<div class="mini" style="background:${strip(30)}"></div>`);
+  if (!d.rw) land = { v: '', s: '' };
+  else if (wf != null) { const b = landingDir(d, wf), n = NOTES.find(x => x.ap === d.code && x.when === 'arr' && x.rw === b.id && x.side !== 'either'); land = { v: `Likely runway ${b.id}`, s: `wind from the ${compass(wf)}`, note: n ? `Likely runway ${b.id}. ${n.text}` : `Likely runway ${b.id}, with the wind from the ${compass(wf)}.` }; }
+  else if (state.windAuto) land = { v: 'Light winds', s: d.def ? `usually runway ${d.def}` : 'the runway is a toss-up' };
+  else if (d.def) land = { v: `Usually runway ${d.def}`, s: 'forecast opens 2 weeks out' };
+  else land = { v: 'Runway depends on the wind', s: 'forecast opens 2 weeks out' };
+  const h = tzShift(), km = Math.round(kmOf(gcDist(o, d))).toLocaleString('en');
+  const pill = (id, t) => `<button type="button" class="pill" data-sheet="${id}">${t}</button>`;
+  $('#tiles').innerHTML = `<div class="glass storybox">
+      <div class="storyhead"><h2>Your flight story</h2><span>${km} km · ${hm(mins)}${Math.abs(h) >= 1 ? ` · ${h > 0 ? '+' : ''}${h}h time change` : ''}</span></div>
+      <ol class="story" id="story"></ol>
+      <p class="storynote" id="storynote"></p>
+      <div class="btnrow"><button type="button" class="ghostbtn" id="icsbtn">Add reminders to my calendar</button></div>
+    </div>
+    <div class="more">${pill('timeline', 'Sun on each side')}${pill('cabin', 'Cabin and seats')}${pill('landing', 'Landing forecast')}${pill('route', 'Globe')}${pill('clock', 'Body clock')}</div>`;
+  if (JK.renderStory) JK.renderStory(land);
+  const ib = $('#icsbtn'); if (ib) ib.addEventListener('click', () => { if (JK.downloadIcs) { JK.downloadIcs(); ib.textContent = 'Downloaded. Open it to add'; } });
 }
 $('#sharebtn').addEventListener('click', () => openSheet('share'));
 $('#storybtn').addEventListener('click', () => openSheet('share'));
@@ -302,6 +312,7 @@ function renderNow() {
   const status = !p.up ? 'Night outside' : w0 === 'ahead' || w0 === 'behind' ? `Sun ${w0}, ${elT}` : `Sun on the ${w0}, ${elT}${p.el < 20 ? ', low' : p.el > 60 ? ', overhead' : ''}`;
   $('#now').innerHTML = `<span><b>${esc(status)}</b></span><span>${fmtTime(p.t, run.o.tz)} ${run.o.code} · ${fmtTime(p.t, run.d.tz)} ${run.d.code} · ${hm(state.minute)} in</span>`;
   $('#scrub').max = run.mins; $('#scrub').value = state.minute;
+  if (JK.onNow) JK.onNow(state.minute);
 }
 $('#scrub').addEventListener('input', e => { state.minute = +e.target.value; renderNow(); });
 let timer = null;
@@ -462,9 +473,17 @@ const SHEETS = {
 
 // ---------------- shared handles for studio.js and extras.js ----------------
 const JK = window.JK = {
+  flightUrl, EMBED,
   get run() { return run; }, state, $, esc, hm, cap, when, zoneFor, sideWord, tzShift, skyMid, pal, ZEN, HOR, rgb, mix,
   SHEETS, openSheet, closeSheet, get body() { return body; }, store, setSky, renderNow, hooks: [],
 };
 if (window.JK_API_BASE) document.documentElement.classList.add('native');
+// Open a flight straight from the link: ?flight=BA286&date=2026-12-03, or ?from=SFO&to=LHR&date=…&time=…&ac=…
+{
+  const q = new URLSearchParams(location.search), f = (q.get('flight') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), dt = q.get('date');
+  const okDate = /^\d{4}-\d{2}-\d{2}$/.test(dt || '') && !isNaN(Date.parse(dt + 'T12:00:00Z'));
+  if (f && okDate) { Object.assign(state, { fnum: f, date: dt, useRoute: false }); fillForm(); setTimeout(() => submit(), 0); }
+  else if (apOf(q.get('from')) && apOf(q.get('to')) && okDate) { Object.assign(state, { o: q.get('from').toUpperCase(), d: q.get('to').toUpperCase(), date: dt, time: /^\d\d:\d\d$/.test(q.get('time') || '') ? q.get('time') : state.time, ac: AIRCRAFT.some(x => x.id === q.get('ac')) ? q.get('ac') : state.ac, useRoute: true }); fillForm(); setTimeout(() => submit(), 0); }
+}
 if (!window.JK_API_BASE && 'serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

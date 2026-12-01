@@ -27,6 +27,7 @@ function badges() {
   if (a.auroraMins >= 40) add('Aurora window', `${hm(a.auroraMins)} of dark northern sky.`);
   const h = Math.abs(JK.tzShift()); if (h >= 5) add(`${h} time zones`, 'Your body clock will notice.');
   if (mins >= 720) add('Ultra long haul', `${hm(mins)} in the air.`);
+  const regs = JK.regions && JK.regions(); if (regs) { const n = new Set(regs.filter(s => !s.water).map(s => s.name)).size; if (n >= 4) add(`Over ${n} countries`, 'Along the shortest route.'); }
   // Cities the route passes near (from our airport list), in route order
   const near = [];
   for (const ap of AIRPORTS) {
@@ -44,7 +45,7 @@ function renderBadges() {
   el.classList.toggle('hidden', !list.length);
 }
 JK.hooks.push(renderBadges);
-window.JKX = { badges };
+window.JKX = { badges, renderBadges };
 
 // ---------------- calendar reminders (.ics) ----------------
 const stamp = t => new Date(t).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -88,7 +89,8 @@ function drawWM() {
   const m = Math.max(0, Math.min(r.mins, Math.round(WM.minute))), p = r.pts[m];
   JK.state.minute = m; JK.setSky(p.el, p.up ? p.side : 0); JK.renderNow();
   const w = where(p.rel), status = !p.up ? 'Night outside' : (w === 'ahead' || w === 'behind') ? `Sun ${w}, ${Math.max(0, Math.round(p.el))}° up` : `Sun on your ${w}, ${Math.max(0, Math.round(p.el))}° up`;
-  $('#wm-status').textContent = status;
+  const here = JK.regionAt ? JK.regionAt(m) : null;
+  $('#wm-status').textContent = here ? `Over ${here} · ${status}` : status;
   const next = moments().find(x => x.i > m);
   if (next) {
     const left = next.i - m;
@@ -137,5 +139,5 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && WM.open) c
 document.addEventListener('visibilitychange', async () => { if (WM.open && document.visibilityState === 'visible' && navigator.wakeLock && !WM.lock) { try { WM.lock = await navigator.wakeLock.request('screen'); } catch (e) {} } });
 JK.openWM = openWM;
 JK.extraTiles = () => { const live = R() && isLive(); return `<button type="button" class="glass tile full wmtile" data-sheet="window"><span class="k">Window mode</span><span class="v">${live ? 'You are flying. Open it' : 'Live sky for the plane'}</span><span class="s">Countdowns to every moment. Works offline once opened.</span></button>`; };
-JK.ics = buildIcs;
+JK.ics = buildIcs; JK.downloadIcs = downloadIcs;
 }

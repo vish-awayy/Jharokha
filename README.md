@@ -7,6 +7,9 @@ A *jharokha* is the carved window of Rajasthani and Mughal buildings, made to wa
 ## What it does
 
 - **Flight-number lookup**: route, times, delays and aircraft from AeroDataBox.
+- **Your flight story**: the flight told in order (take-off, countries and seas below, sunset or sunrise, aurora window, landing). Tap a moment and the sky jumps to it.
+- **Flight links**: `/?flight=BA286&date=2026-12-03` opens a flight directly; cards and WhatsApp messages carry the link.
+- **Widget**: add `&embed=1` for a compact card an airline or travel app can show in an iframe. See `/embed.html` for a demo booking page.
 - **Best view**: picks the most special moment on your flight (a sunset on your side, an aurora window, the landing view) and the seat to see it from.
 - **Sun engine**: minute-by-minute sun position against the plane's heading, in the browser.
 - **Living sky**: the whole screen is the sky outside your window, and it changes as you scrub through the flight.

@@ -205,3 +205,67 @@ body.wm-on #s-result,body.wm-on #s-search{visibility:hidden}
 .sheet{padding-bottom:max(32px,env(safe-area-inset-bottom))}
 @media(display-mode:standalone){.fine{display:none}.screen{padding-top:max(14px,env(safe-area-inset-top))}}
 html.native .fine{display:none}
+
+/* ---- v5: living sky, clouds, plane crossing ---- */
+#clouds{position:fixed;inset:0;z-index:-1;pointer-events:none;overflow:hidden;opacity:.5;transition:opacity 1.2s;--cloud:rgba(255,255,255,.95)}
+#clouds i{position:absolute;display:block;border-radius:50%;background:radial-gradient(closest-side,var(--cloud),transparent);filter:blur(18px);opacity:.55;animation:drift linear infinite}
+#clouds .c1{width:520px;height:120px;top:62%;left:-20%;animation-duration:140s}
+#clouds .c2{width:380px;height:90px;top:74%;left:30%;animation-duration:180s;animation-delay:-60s}
+#clouds .c3{width:640px;height:150px;top:84%;left:-40%;animation-duration:220s;animation-delay:-120s}
+#clouds .c4{width:300px;height:70px;top:20%;left:10%;animation-duration:200s;animation-delay:-30s;opacity:.3}
+#clouds .c5{width:460px;height:110px;top:88%;left:55%;animation-duration:160s;animation-delay:-90s}
+@keyframes drift{from{transform:translateX(0)}to{transform:translateX(140vw)}}
+#flyer{position:fixed;top:15vh;left:0;z-index:-1;pointer-events:none;opacity:0;transition:opacity 1s;display:flex;align-items:center;animation:fly 42s linear infinite}
+#flyer .trail{display:block;width:260px;height:2px;background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.65));margin-right:-2px;border-radius:2px}
+body.home #flyer{opacity:.8}
+@keyframes fly{from{transform:translateX(-320px)}to{transform:translateX(calc(100vw + 20px))}}
+@media(max-width:600px){#flyer{top:9vh}#clouds i{filter:blur(14px)}}
+@media(prefers-reduced-motion:reduce){#clouds i,#flyer{animation:none}#flyer{display:none}}
+
+/* ---- v5: flight story ---- */
+.storywrap{display:block}
+.storybox{padding:22px 24px 20px;border-radius:26px}
+.storyhead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 16px;margin-bottom:10px}
+.storyhead h2{margin:0;font-weight:400;font-size:24px;letter-spacing:-.02em}
+.storyhead span{color:var(--soft);font-size:14px}
+.story{list-style:none;margin:0;padding:0;position:relative}
+.story li{display:grid;grid-template-columns:84px 22px minmax(0,1fr);gap:0 12px;align-items:start;padding:12px 8px;border-radius:16px;cursor:pointer;position:relative;transition:background .2s}
+.story li:hover,.story li:focus-visible{background:rgba(255,255,255,.08);outline:none}
+.story li.now{background:rgba(255,255,255,.12)}
+.story li::before{content:"";position:absolute;left:calc(8px + 84px + 12px + 10px);top:0;bottom:0;width:2px;background:rgba(255,255,255,.18)}
+.story li:first-child::before{top:22px}.story li:last-child::before{bottom:calc(100% - 22px)}
+.story .when{font-size:17px;font-weight:500;text-align:right;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap}
+.story .when small{display:block;font-size:12px;font-weight:400;color:var(--faint)}
+.story .dot{width:14px;height:14px;border-radius:50%;margin:4px 0 0 4px;background:#fff;box-shadow:0 0 0 4px rgba(255,255,255,.12);position:relative;z-index:1}
+.story b{font-weight:500;font-size:17px}
+.story p{margin:2px 0 0;color:var(--soft);font-size:15px;line-height:1.4}
+.story .k-sunset .dot,.story .k-sunrise .dot{background:#ffb25e;box-shadow:0 0 0 4px rgba(255,178,94,.25),0 0 18px rgba(255,190,120,.8)}
+.story .k-aurora .dot{background:#7dffc4;box-shadow:0 0 0 4px rgba(125,255,196,.2),0 0 16px rgba(125,255,196,.7)}
+.story .k-glory .dot{background:conic-gradient(#ff9a9a,#ffd08a,#9affc1,#9ad1ff,#d39aff,#ff9a9a)}
+.story .k-water .dot{background:#8ec8ff}
+.story .k-land .dot{background:#d9c7a0}
+.story .k-takeoff .dot,.story .k-landing .dot{background:#fff;width:16px;height:16px;margin-left:3px}
+.storynote{font-size:13px;color:var(--faint);margin:10px 8px 14px}
+.storybox .btnrow .ghostbtn{height:46px}
+.more{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.more .pill{background:var(--glass);border-color:var(--edge);color:#fff}
+@media(max-width:600px){.storybox{padding:18px 12px 16px}.story li{grid-template-columns:62px 20px minmax(0,1fr);gap:0 8px;padding:10px 6px}.story li::before{left:calc(6px + 62px + 8px + 9px)}.story .when{font-size:15px}.story b{font-size:16px}.story p{font-size:14px}.storyhead{padding:0 6px}}
+
+/* ---- v5: the jharokha on the home screen ---- */
+#s-search{position:relative}
+.arch{position:absolute;right:max(5vw,18px);top:80px;height:min(74vh,640px);width:auto;pointer-events:none;filter:drop-shadow(0 10px 30px rgba(10,20,50,.25))}
+@media(min-width:1001px){.search{max-width:min(760px,calc(100% - 400px))}}
+@media(max-width:1000px){.arch{opacity:.35;right:-40px}}
+@media(max-width:700px){.arch{height:46vh;top:70px;right:-70px;opacity:.28}}
+
+.linkbtn{display:inline-flex;align-items:center;text-decoration:none;color:#fff}
+/* ---- embed mode: a compact card for airline and travel-app pages ---- */
+html.embed body{overflow:hidden}
+html.embed #s-search,html.embed .back,html.embed .sharebtn,html.embed .planewrap,html.embed .scrubber,html.embed .seg,html.embed .badges,html.embed .actions,html.embed .chiprow,html.embed #tiles,html.embed #flyer,html.embed .arch{display:none!important}
+html.embed #s-result{min-height:0;padding:16px 18px}
+html.embed .answer{display:block;margin:6px 0 0}
+html.embed .seat{font-size:84px}
+html.embed .side{font-size:19px;margin:8px 0 4px}
+html.embed .why{font-size:15px}
+html.embed #embedcta{display:inline-flex;align-items:center;height:44px;padding:0 18px;margin-top:14px;font-size:15px;text-decoration:none}
+#embedcta{display:none}html.embed #embedcta{display:inline-flex}

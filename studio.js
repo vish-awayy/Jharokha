@@ -37,6 +37,7 @@ function brand(ctx, y = 150) {
   ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(90, y + 18); ctx.lineTo(90, y - 22); ctx.arc(112, y - 22, 22, Math.PI, 0); ctx.lineTo(134, y + 18); ctx.stroke();
   ctx.fillStyle = '#ffb25e'; ctx.beginPath(); ctx.arc(112, y - 10, 8, 0, 7); ctx.fill(); ctx.restore();
   txt(ctx, 'jharokha', 156, y + 10, 38, 500, .95);
+  txt(ctx, location.host.replace(/^www\./, ''), W - 90, y + 6, 26, 400, .7, 'right');
 }
 function plane(ctx, x, y, s = 1, rot = 0) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.scale(s, s); ctx.fillStyle = '#fff'; ctx.beginPath();
@@ -134,7 +135,8 @@ function drawRoute(ctx, at) {
   }
   txt(ctx, `${o.city} to ${d.city}`, 90, 1560, fit(ctx, `${o.city} to ${d.city}`, W - 180, 76, 300), 300, 1);
   txt(ctx, `${f.km} km · ${hm(mins)} · ${f.day}`, 92, 1630, 36, 400, .85);
-  txt(ctx, f.highlight, 92, 1700, 32, 400, .8);
+  const ov = JK.overText ? JK.overText(r) : '';
+  txt(ctx, ov || f.highlight, 92, 1700, fit(ctx, ov || f.highlight, W - 184, 32, 400), 400, .8);
 }
 function drawPhoto(ctx) {
   const r = R(), f = facts(), p = r.pts[Math.min(JK.state.minute, r.pts.length - 1)];
@@ -212,6 +214,7 @@ function html() {
     <label class="toggle"><input type="checkbox" id="showseat" ${SH.seat ? 'checked' : ''}> Show my seat</label>
     <div class="btnrow"><button type="button" class="go" id="sharenow">Share</button><button type="button" class="ghostbtn" id="save">Save image</button></div>
     <div class="btnrow"><button type="button" class="ghostbtn" id="movie">Make a moving story</button></div>
+    <div class="btnrow"><a class="ghostbtn linkbtn" id="wa" target="_blank" rel="noopener">Send on WhatsApp</a><button type="button" class="ghostbtn" id="copylink">Copy flight link</button></div>
     <p class="src" id="savemsg"></p><video id="mov" class="hidden" playsinline controls loop muted></video>
   </div></div>`;
 }
@@ -219,7 +222,7 @@ const canShareFiles = type => { try { return !!(navigator.canShare && navigator.
 function download(blob, name) { const url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 8000); }
 async function shareOrSave(blob, name) {
   const file = new File([blob], name, { type: blob.type });
-  if (canShareFiles(blob.type)) { try { await navigator.share({ files: [file] }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; } }
+  if (canShareFiles(blob.type)) { try { await navigator.share({ files: [file], text: `My window for ${R().o.code} to ${R().d.code}: ${JK.flightUrl()}` }); return 'shared'; } catch (e) { if (e && e.name === 'AbortError') return 'cancelled'; } }
   download(blob, name); return 'saved';
 }
 JK.SHEETS.share = { html, after: () => {
@@ -236,6 +239,9 @@ JK.SHEETS.share = { html, after: () => {
   $('#sharenow').addEventListener('click', async () => { const b = await png(); if (b) msg({ shared: 'Shared.', saved: 'Saved to your device.', cancelled: '' }[await shareOrSave(b, name('png'))]); });
   $('#save').addEventListener('click', async () => { const b = await png(); if (b) { download(b, name('png')); msg('Saved. Add it to your story or status.'); } });
   if (!pickMime() || !HTMLCanvasElement.prototype.captureStream) $('#movie').classList.add('hidden');
+  const r0 = R(), waText = `Flying ${r0.o.city} to ${r0.d.city}. See the sky from my window: ${JK.flightUrl()}`;
+  $('#wa').href = 'https://wa.me/?text=' + encodeURIComponent(waText);
+  $('#copylink').addEventListener('click', async () => { try { await navigator.clipboard.writeText(JK.flightUrl()); msg('Link copied.'); } catch (e) { msg(JK.flightUrl()); } });
   $('#movie').addEventListener('click', async () => {
     const btn = $('#movie'); btn.disabled = true;
     try {
