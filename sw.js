@@ -1,6 +1,6 @@
 // Offline support: keep the app shell and map data so Jharokha opens on a plane.
 // Flight lookups (/api) and the wind forecast always go to the network.
-const VERSION = 'jharokha-v10';
+const VERSION = 'jharokha-v11';
 const SHELL = ['/', '/index.html', '/flight-story.html', '/styles.css', '/engine.js', '/data.js', '/app.js', '/studio.js', '/extras.js', '/story.js', '/airlines.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 const CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js',
@@ -20,7 +20,8 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET' || url.pathname.startsWith('/api/') || url.hostname === 'api.open-meteo.com') return;
   // Network first for the page itself (fresh when online), cache when offline
   if (req.mode === 'navigate') {
-    e.respondWith(fetch(req).then(r => { const copy = r.clone(); caches.open(VERSION).then(c => c.put('/', copy)); return r; }).catch(() => caches.match('/')));
+    const key = url.pathname === '/' ? '/' : url.pathname;
+    e.respondWith(fetch(new Request(req.url, { cache: 'no-cache', credentials: 'same-origin' })).then(r => { if (r.ok) { const copy = r.clone(); caches.open(VERSION).then(c => c.put(key, copy)); } return r; }).catch(() => caches.match(key).then(h => h || caches.match('/'))));
     return;
   }
   // Our own files: network first so a new version never mixes with old code; cache only when offline
