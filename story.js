@@ -9,8 +9,8 @@ const nice = n => NICE[n] || n;
 function water(lat, lon) {
   const box = (a, b, c, d) => lat > a && lat < b && lon > c && lon < d;
   if (lat > 66) return 'the Arctic Ocean'; if (lat < -55) return 'the Southern Ocean';
-  if (box(30, 46, -6, 36)) return 'the Mediterranean'; if (box(12, 30, 32, 44)) return 'the Red Sea'; if (box(23, 31, 47, 57)) return 'the Persian Gulf';
-  if (box(36, 47, 46, 55)) return 'the Caspian Sea'; if (box(40, 47, 27, 42)) return 'the Black Sea'; if (box(53, 66, 9, 30)) return 'the Baltic Sea';
+  if (box(40, 47, 27, 42)) return 'the Black Sea'; if (box(36, 46, 27, 36) && lat > 40.5) return 'the Black Sea'; if (box(30, 46, -6, 36)) return 'the Mediterranean'; if (box(12, 30, 32, 44)) return 'the Red Sea'; if (box(23, 31, 47, 57)) return 'the Persian Gulf';
+  if (box(36, 47, 46, 55)) return 'the Caspian Sea'; if (box(53, 66, 9, 30)) return 'the Baltic Sea';
   if (box(51, 61, -4, 9)) return 'the North Sea'; if (box(5, 25, 50, 78)) return 'the Arabian Sea'; if (box(5, 23, 80, 95)) return 'the Bay of Bengal';
   if (box(0, 25, 105, 121)) return 'the South China Sea'; if (box(18, 31, -98, -80)) return 'the Gulf of Mexico'; if (box(9, 22, -88, -60)) return 'the Caribbean';
   if (box(50, 66, -95, -75)) return 'Hudson Bay'; if (box(33, 46, 124, 142) && lon < 131) return 'the Sea of Japan';
