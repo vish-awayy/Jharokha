@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Flight Story · a concept for airlines</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Flight Story: a post-flight story card an airline gives its passengers. Concept only. */
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+:root{--a1:#C8102E;--a2:#4A0611;--acc:#D8B76E}
+html,body{margin:0;height:100%}
+body{font:16px/1.45 Inter,system-ui,sans-serif;color:#fff;background:radial-gradient(1200px 800px at 70% 10%,#1d2547 0%,#0b0f1f 60%,#07091a 100%);overflow-x:hidden}
+button{font:inherit;color:inherit;cursor:pointer}
+.page{min-height:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:64px;align-items:center;max-width:1180px;margin:0 auto;padding:40px 32px}
+.intro .kicker{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:rgba(255,255,255,.6);font-weight:500;margin:0 0 14px}
+.intro h1{font-weight:300;font-size:clamp(40px,5vw,64px);line-height:1.04;letter-spacing:-.025em;margin:0 0 18px}
+.intro h1 b{font-weight:500;color:var(--acc)}
+.intro p{font-size:18px;color:rgba(255,255,255,.75);max-width:520px;margin:0 0 28px}
+.picker{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.picker button{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 15px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);font-size:14.5px;font-weight:500}
+.picker button i{width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.5)}
+.picker button[aria-pressed="true"]{background:#fff;color:#111;border-color:#fff}
+.tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:14px;color:rgba(255,255,255,.7)}
+.tools label.b,.tools button{display:inline-flex;align-items:center;height:38px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,.2);background:transparent;cursor:pointer;color:#fff;font-size:14px}
+.tools input[type=file]{display:none}
+.fine{font-size:12.5px;color:rgba(255,255,255,.45);margin-top:26px;max-width:520px}
+/* phone */
+.phone{position:relative;width:400px;height:840px;border-radius:58px;padding:13px;background:#05060b;box-shadow:0 0 0 2px #2a2d38,0 40px 90px rgba(0,0,0,.55)}
+.screen{position:relative;width:100%;height:100%;border-radius:46px;overflow:hidden;background:#f4f4f6;color:#121521}
+.island{position:absolute;top:11px;left:50%;transform:translateX(-50%);width:118px;height:34px;border-radius:20px;background:#000;z-index:30}
+.sb{height:52px;display:flex;justify-content:space-between;align-items:flex-end;padding:0 30px 6px;font-size:14px;font-weight:600;position:relative;z-index:5}
+/* lock screen */
+.lock{position:absolute;inset:0;z-index:20;background:linear-gradient(180deg,#25365f 0%,#6f6a8f 55%,#e7a982 100%);color:#fff;transition:opacity .6s ease,transform .6s ease}
+.lock.gone{opacity:0;transform:scale(1.04);pointer-events:none}
+.lock .date{text-align:center;margin-top:46px;font-size:18px;font-weight:500;opacity:.9}
+.lock .clock{text-align:center;font-size:92px;font-weight:300;letter-spacing:-.03em;line-height:1;margin-top:2px}
+.note{position:absolute;left:12px;right:12px;top:248px;border-radius:24px;padding:14px 16px;background:rgba(255,255,255,.28);backdrop-filter:blur(26px);-webkit-backdrop-filter:blur(26px);display:grid;grid-template-columns:38px 1fr;gap:12px;transform:translateY(-140%);opacity:0;transition:transform .7s cubic-bezier(.2,.9,.25,1.15),opacity .5s;cursor:pointer;border:0;text-align:left;color:#fff;width:auto}
+.note.in{transform:none;opacity:1}
+.note .ic{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--a1),var(--a2));display:grid;place-items:center;font-weight:600;font-size:15px}
+.note .top{display:flex;justify-content:space-between;font-size:13px;opacity:.85}
+.note b{display:block;font-size:15px;margin-top:1px}
+.note span.t{font-size:14.5px;opacity:.95}
+.lock .hint{position:absolute;bottom:40px;left:0;right:0;text-align:center;font-size:13px;opacity:.7}
+/* app */
+.app{position:absolute;inset:0;display:flex;flex-direction:column}
+.ahead{background:linear-gradient(180deg,var(--a1),var(--a2));color:#fff;padding:0 22px 18px}
+.ahead .row{display:flex;justify-content:space-between;align-items:center;height:44px}
+.ahead .name{font-weight:600;font-size:19px;letter-spacing:-.01em}
+.ahead img{max-height:28px;max-width:170px;filter:brightness(0) invert(1)}
+.pill{font-size:10.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;padding:4px 8px;border-radius:6px;background:rgba(255,255,255,.2)}
+.ahead h2{margin:6px 0 2px;font-size:26px;font-weight:500;letter-spacing:-.015em}
+.ahead .trip{font-size:14px;opacity:.85}
+.abody{flex:1;overflow:auto;padding:16px 18px 22px;scrollbar-width:none}
+.abody::-webkit-scrollbar{display:none}
+.cardwrap{position:relative;width:100%;aspect-ratio:9/16;border-radius:22px;overflow:hidden;box-shadow:0 14px 34px rgba(20,20,40,.22);background:#d9dbe3}
+.cardwrap.sticker{background:repeating-conic-gradient(#e6e7ec 0 25%,#f6f6f8 0 50%) 0 0/28px 28px}
+.cardwrap canvas{display:block;width:100%;height:100%}
+.looks{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:14px 0 12px;padding:4px;background:#e7e8ee;border-radius:14px}
+.looks button{height:36px;border:0;border-radius:10px;background:transparent;font-size:13.5px;font-weight:500;color:#4a5064}
+.looks button[aria-pressed="true"]{background:#fff;color:#121521;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts .primary{grid-column:1/-1;height:52px;border:0;border-radius:16px;background:linear-gradient(180deg,var(--a1),var(--a2));color:#fff;font-weight:600;font-size:16px}
+.acts .sec{height:46px;border-radius:14px;border:1px solid #d6d8e0;background:#fff;font-weight:500;font-size:14.5px;color:#121521;display:flex;align-items:center;justify-content:center}
+.acts input{display:none}
+/* share sheet */
+.veil{position:absolute;inset:0;background:rgba(0,0,0,.35);opacity:0;pointer-events:none;transition:opacity .3s;z-index:12}
+.veil.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:13;background:#f2f2f6;border-radius:26px 26px 0 0;padding:10px 18px 28px;transform:translateY(105%);transition:transform .38s cubic-bezier(.2,.9,.25,1)}
+.sheet.on{transform:none}
+.sheet .grab{width:38px;height:5px;border-radius:3px;background:#c7c8cf;margin:0 auto 14px}
+.sheet .thumb{display:flex;gap:12px;align-items:center;margin-bottom:16px;color:#121521}
+.sheet .thumb canvas{width:54px;height:96px;border-radius:8px}
+.sheet .thumb b{display:block;font-size:15px}.sheet .thumb span{font-size:13px;color:#667}
+.apps{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;text-align:center;font-size:12px;color:#121521}
+.apps button{border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:7px;color:#121521;font-size:12px}
+.apps i{width:58px;height:58px;border-radius:16px;display:grid;place-items:center;font-style:normal;font-size:24px;color:#fff}
+/* posted */
+.posted{position:absolute;inset:0;z-index:15;background:#000;opacity:0;pointer-events:none;transition:opacity .4s}
+.posted.on{opacity:1;pointer-events:auto}
+.posted canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+.posted .bars{position:absolute;top:58px;left:12px;right:12px;height:3px;border-radius:2px;background:rgba(255,255,255,.35);overflow:hidden;z-index:2}
+.posted .bars i{display:block;height:100%;width:0;background:#fff}
+.posted.on .bars i{width:100%;transition:width 6s linear}
+.posted .who{position:absolute;top:70px;left:16px;z-index:2;font-size:14px;font-weight:600;display:flex;align-items:center;gap:8px;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.posted .who span{font-weight:400;opacity:.8}
+.posted .av{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,#ffb25e,#ff6f91)}
+.posted .x{position:absolute;top:66px;right:14px;z-index:3;border:0;background:transparent;font-size:26px;color:#fff}
+.react{position:absolute;left:16px;bottom:-60px;z-index:3;padding:8px 14px;border-radius:999px;background:rgba(0,0,0,.45);backdrop-filter:blur(10px);font-size:14px;color:#fff;white-space:nowrap;animation:rise 3.6s ease-out forwards}
+@keyframes rise{0%{transform:translateY(0);opacity:0}12%{opacity:1}100%{transform:translateY(-520px);opacity:0}}
+.toast{position:absolute;left:16px;right:16px;bottom:24px;z-index:4;padding:12px 16px;border-radius:14px;background:rgba(255,255,255,.92);color:#121521;font-size:13.5px;font-weight:500;opacity:0;transform:translateY(10px);transition:all .4s}
+.toast.on{opacity:1;transform:none}
+@media(max-width:900px){
+  .page{grid-template-columns:1fr;padding:0;gap:0}
+  .intro{padding:22px 18px 6px}
+  .intro h1{font-size:34px}.intro p{font-size:16px;margin-bottom:16px}
+  .picker{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}.picker button{flex:none}
+  .phone{width:100%;height:100svh;border-radius:0;padding:0;box-shadow:none;background:none}
+  .screen{border-radius:0}.island{display:none}
+  .fine,.tools{display:none}
+}
+@media(max-width:900px){.intro{display:none}.sb span{visibility:hidden}}
+</style>
+</head>
+<body>
+<div class="page">
+  <section class="intro">
+    <p class="kicker">Flight Story · a concept for airlines</p>
+    <h1>Every flight ends with <b>a story</b> worth sharing.</h1>
+    <p>When the plane lands, your passengers get a beautiful card of their trip, in your colours. Their photo, the route they flew, a few lines that make them smile. One tap, and it's on WhatsApp Status or Instagram.</p>
+    <div class="picker" id="picker" role="group" aria-label="Airline"></div>
+    <div class="tools">
+      <button type="button" id="replay">Replay landing</button>
+      <label class="b">Add airline logo<input type="file" id="logo" accept="image/png,image/svg+xml,image/webp"></label>
+    </div>
+    <p class="fine">Concept for airline partners. Not affiliated with, endorsed by or sponsored by any airline shown. Airline names and colours are used only to illustrate the idea; logos are not included. Routes are real; flight times are estimates.</p>
+  </section>
+
+  <div class="phone">
+    <div class="screen" id="screen">
+      <div class="island"></div>
+      <!-- 1. landing notification -->
+      <div class="lock" id="lock">
+        <div class="sb"><span></span><span>●●● 5G</span></div>
+        <div class="date" id="ldate"></div>
+        <div class="clock" id="lclock"></div>
+        <button type="button" class="note" id="note"><span class="ic" id="nic"></span><span><span class="top"><span id="napp"></span><span>now</span></span><b id="ntitle"></b><span class="t">Your Flight Story is ready. Tap to see it.</span></span></button>
+        <div class="hint">Tap the notification</div>
+      </div>
+      <!-- 2. the airline app -->
+      <div class="app">
+        <div class="ahead">
+          <div class="sb" style="padding:0;color:#fff"><span id="sbt"></span><span>●●● 5G</span></div>
+          <div class="row"><span id="aname"></span><span class="pill">Concept</span></div>
+          <h2>Your Flight Story</h2>
+          <div class="trip" id="atrip"></div>
+        </div>
+        <div class="abody">
+          <div class="cardwrap" id="cw"><canvas id="card" width="1080" height="1920" aria-label="Flight story card"></canvas></div>
+          <div class="looks" id="looks" role="group" aria-label="Card look">
+            <button type="button" data-look="photo">Photo</button><button type="button" data-look="globe">Globe</button><button type="button" data-look="postcard">Postcard</button><button type="button" data-look="sticker">Sticker</button>
+          </div>
+          <div class="acts">
+            <button type="button" class="primary" id="share">Share my story</button>
+            <label class="sec">Add my photo<input type="file" id="photo" accept="image/*"></label>
+            <button type="button" class="sec" id="save">Save</button>
+          </div>
+        </div>
+      </div>
+      <!-- 3. share sheet -->
+      <div class="veil" id="veil"></div>
+      <div class="sheet" id="sheet" role="dialog" aria-label="Share">
+        <div class="grab"></div>
+        <div class="thumb"><canvas id="thumb" width="216" height="384"></canvas><div><b id="shtitle"></b><span>Flight Story · 1080 × 1920</span></div></div>
+        <div class="apps">
+          <button type="button" data-to="status"><i style="background:#25a35a">◔</i>WhatsApp Status</button>
+          <button type="button" data-to="story"><i style="background:linear-gradient(135deg,#f9b14b,#e1306c,#7b3fe4)">◎</i>Instagram Story</button>
+          <button type="button" data-to="save"><i style="background:#4a5064">↓</i>Save image</button>
+          <button type="button" data-to="more"><i style="background:#8a8f9e">…</i>More</button>
+        </div>
+      </div>
+      <!-- 4. posted -->
+      <div class="posted" id="posted">
+        <canvas id="pc" width="1080" height="1920"></canvas>
+        <div class="bars"><i></i></div>
+        <div class="who"><span class="av"></span>My status <span>· just now</span></div>
+        <button type="button" class="x" id="px" aria-label="Close">×</button>
+        <div class="toast" id="toast"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="engine.js"></script>
+<script src="data.js"></script>
+<script src="airlines.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s), W = 1080, H = 1920, A = window.JK_AIRLINES;
+const ap = c => AIRPORTS.find(a => a.code === c);
+const S = { id: null, look: 'photo', photo: null, logos: {}, land: null, countries: null, sent: false };
+const q = new URLSearchParams(location.search);
+
+// ---------- the trip: the airline already knows it, so nothing to type ----------
+function trip() {
+  const a = A[S.id], s = a.sample, o = ap(s.from), d = ap(s.to);
+  const day = new Date(Date.now() - 864e5).toISOString().slice(0, 10);   // flew yesterday
+  const dep = localToUtc(day, s.time, o.tz), mins = estDuration(o, d), arr = dep + mins * 6e4, rad = gcDist(o, d);
+  const pts = []; for (let k = 0; k <= 160; k++) pts.push(gcPoint(o, d, k / 160, rad));
+  return { a, o, d, dep, arr, mins, km: Math.round(kmOf(rad)), pts };
+}
+const hm = m => `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`;
+const hourIn = (t, tz) => +new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hourCycle: 'h23' }).format(new Date(t));
+const dateIn = (t, tz, o = { day: 'numeric', month: 'short', year: 'numeric' }) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...o }).format(new Date(t));
+const meal = h => h >= 5 && h < 11 ? 'Breakfast' : h >= 11 && h < 16 ? 'Lunch' : h >= 16 && h < 18 ? 'Chai' : h >= 18 && h < 23 ? 'Dinner' : 'Midnight snack';
+// The one line that makes people smile: what you ate where (true to the local clocks)
+function smile(t) {
+  const m1 = meal(hourIn(t.dep, t.o.tz)), m2 = meal(hourIn(t.arr, t.d.tz));
+  if (m1 !== m2) return [`${m1} in ${t.o.city}.`, `${m2} in ${t.d.city}.`];
+  return [`Took off in ${t.o.city}.`, `Landed in ${t.d.city}.`];
+}
+function countriesOn(t) {
+  if (!S.countries) return null;
+  const seen = [];
+  t.pts.forEach(p => { const c = S.countries.find(f => (f.b[0][0] > f.b[1][0] || (p.lon >= f.b[0][0] - 1 && p.lon <= f.b[1][0] + 1)) && p.lat >= f.b[0][1] - 1 && p.lat <= f.b[1][1] + 1 && d3.geoContains(f.f, [p.lon, p.lat])); if (c && !seen.includes(c.n)) seen.push(c.n); });
+  return seen.length;
+}
+
+// ---------- drawing helpers ----------
+const font = (z, w = 400) => `${w} ${z}px Inter, system-ui, sans-serif`;
+function txt(ctx, s, x, y, z, w = 400, al = 1, align = 'left', ls = 0, col = '255,255,255') {
+  ctx.font = font(z, w); ctx.fillStyle = `rgba(${col},${al})`; ctx.textAlign = align; try { ctx.letterSpacing = ls + 'px'; } catch (e) {} ctx.fillText(s, x, y); try { ctx.letterSpacing = '0px'; } catch (e) {}
+}
+function fit(ctx, s, max, z, w) { ctx.font = font(z, w); while (z > 24 && ctx.measureText(s).width > max) { z -= 3; ctx.font = font(z, w); } return z; }
+function cover(ctx, im, x, y, w, h) { const s = Math.max(w / im.width, h / im.height); ctx.drawImage(im, x + (w - im.width * s) / 2, y + (h - im.height * s) / 2, im.width * s, im.height * s); }
+function logoImg() {
+  const im = S.logos[S.id]; if (!im) return null;
+  const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height;
+  const x = c.getContext('2d'); x.drawImage(im, 0, 0); x.globalCompositeOperation = 'source-in'; x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); return c;
+}
+function header(ctx, t) {
+  const im = logoImg();
+  if (im) { const s = Math.min(360 / im.width, 90 / im.height); ctx.drawImage(im, 80, 110 - im.height * s / 2, im.width * s, im.height * s); }
+  else txt(ctx, t.a.name, 80, 128, fit(ctx, t.a.name, 560, 46, 600), 600, 1);
+  txt(ctx, 'FLIGHT STORY', W - 80, 124, 26, 500, .8, 'right', 5);
+}
+function footer(ctx, t) { txt(ctx, `Concept · not affiliated with ${t.a.name}`, W / 2, H - 40, 22, 400, .55, 'center'); }
+// A window view to stand in until the passenger adds their own photo
+function windowScene(ctx, x = 0, y = 0, w = W, h = H) {
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  const hz = y + h * .56, g = ctx.createLinearGradient(0, y, 0, hz);
+  g.addColorStop(0, '#1f3d78'); g.addColorStop(.55, '#6c86c0'); g.addColorStop(1, '#f6c79c'); ctx.fillStyle = g; ctx.fillRect(x, y, w, h);
+  const sun = ctx.createRadialGradient(x + w * .72, hz - 30, 10, x + w * .72, hz - 30, w * .55); sun.addColorStop(0, 'rgba(255,236,200,.95)'); sun.addColorStop(.12, 'rgba(255,210,160,.55)'); sun.addColorStop(1, 'rgba(255,190,150,0)'); ctx.fillStyle = sun; ctx.fillRect(x, y, w, h);
+  const sea = ctx.createLinearGradient(0, hz, 0, y + h); sea.addColorStop(0, '#f3d9c3'); sea.addColorStop(1, '#b9b6cc'); ctx.fillStyle = sea; ctx.fillRect(x, hz, w, y + h - hz);
+  let s = 7; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280;
+  for (let i = 0; i < 70; i++) { const cy = hz + Math.pow(rnd(), 1.6) * (y + h - hz), r = 40 + (cy - hz) * .45 * rnd() + 30; ctx.fillStyle = `rgba(255,${238 + rnd() * 17 | 0},${225 + rnd() * 30 | 0},${.35 + rnd() * .35})`; ctx.beginPath(); ctx.ellipse(x + rnd() * w, cy, r * 2.2, r * .55, 0, 0, 7); ctx.fill(); }
+  // the wing, coming in from the bottom left
+  const wg = ctx.createLinearGradient(x, y + h, x + w, y + h * .66); wg.addColorStop(0, '#2b303c'); wg.addColorStop(1, '#8c93a3');
+  ctx.fillStyle = wg; ctx.beginPath(); ctx.moveTo(x - 20, y + h * .83); ctx.lineTo(x + w * .93, y + h * .655); ctx.lineTo(x + w * .95, y + h * .672); ctx.lineTo(x + w * .42, y + h + 10); ctx.lineTo(x - 20, y + h + 10); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#9aa1b0'; ctx.beginPath(); ctx.moveTo(x + w * .925, y + h * .657); ctx.lineTo(x + w * .965, y + h * .6); ctx.lineTo(x + w * .975, y + h * .604); ctx.lineTo(x + w * .952, y + h * .672); ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+// The route on the real map, fitted to the box (Strava-style)
+function routeMap(ctx, t, x, y, w, h, opts = {}) {
+  if (!window.d3) return;
+  const line = { type: 'LineString', coordinates: t.pts.map(p => [p.lon, p.lat]) }, mid = t.pts[80];
+  const proj = d3.geoOrthographic().rotate([-mid.lon, -mid.lat]).clipAngle(90).fitExtent([[x + w * .12, y + h * .16], [x + w * .88, y + h * .84]], line);
+  const path = d3.geoPath(proj, ctx);
+  ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip();
+  if (S.land && opts.land !== false) { ctx.beginPath(); path(S.land); ctx.fillStyle = `rgba(255,255,255,${opts.landAlpha || .2})`; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.stroke(); }
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); path(line); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.lineWidth = 16; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 20; ctx.stroke(); ctx.shadowBlur = 0;
+  ctx.beginPath(); path(line); ctx.strokeStyle = t.a.accent === '#FFFFFF' ? t.a.c1 : t.a.accent; ctx.lineWidth = 8; ctx.stroke();
+  [[t.o, 'o'], [t.d, 'd']].forEach(([p, k]) => { const xy = proj([p.lon, p.lat]); if (!xy) return; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xy[0], xy[1], k === 'd' ? 20 : 14, 0, 7); ctx.fill(); if (k === 'd') { ctx.fillStyle = t.a.c1; ctx.beginPath(); ctx.arc(xy[0], xy[1], 9, 0, 7); ctx.fill(); } const up = k === 'o' ? proj([t.d.lon, t.d.lat]) : proj([t.o.lon, t.o.lat]), below = up && up[1] < xy[1] - 40; txt(ctx, p.code, xy[0], xy[1] + (below ? 78 : -40), 44, 600, 1, 'center'); });
+  ctx.restore();
+}
+function globe(ctx, t, cx, cy, R) {
+  if (!window.d3) return;
+  const mid = t.pts[80], proj = d3.geoOrthographic().scale(R).translate([cx, cy]).rotate([-mid.lon, -Math.max(-50, Math.min(50, mid.lat)) * .8]).clipAngle(90), path = d3.geoPath(proj, ctx);
+  const glow = ctx.createRadialGradient(cx, cy, R * .9, cx, cy, R * 1.25); glow.addColorStop(0, 'rgba(255,255,255,.18)'); glow.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = glow; ctx.fillRect(cx - R * 1.3, cy - R * 1.3, R * 2.6, R * 2.6);
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fill();
+  ctx.beginPath(); path(d3.geoGraticule10()); ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1.5; ctx.stroke();
+  if (S.land) { ctx.beginPath(); path(S.land); ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fill(); }
+  const line = { type: 'LineString', coordinates: t.pts.map(p => [p.lon, p.lat]) };
+  ctx.lineCap = 'round'; ctx.beginPath(); path(line); ctx.strokeStyle = t.a.accent; ctx.lineWidth = 10; ctx.shadowColor = t.a.accent; ctx.shadowBlur = 24; ctx.stroke(); ctx.shadowBlur = 0;
+  [t.o, t.d].forEach(p => { const xy = proj([p.lon, p.lat]); if (!xy) return; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xy[0], xy[1], 13, 0, 7); ctx.fill(); txt(ctx, p.code, xy[0] + 24, xy[1] - 18, 38, 600, 1); });
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 2; ctx.stroke();
+}
+function stats(ctx, t, y, dark = false) {
+  const n = countriesOn(t), tzN = Math.round(Math.abs(tzOffset(t.arr, t.d.tz) - tzOffset(t.arr, t.o.tz)) / 36e5);
+  const cols = [['DISTANCE', t.km.toLocaleString('en') + ' km'], ['FLIGHT TIME', hm(t.mins)]];
+  cols[2] = n ? ['COUNTRIES', String(n)] : tzN ? ['TIME ZONES', String(tzN)] : ['DATE', dateIn(t.dep, t.o.tz, { day: 'numeric', month: 'short' })];
+  cols.forEach(([k, v], i) => { const x = 80 + i * 320; txt(ctx, k, x, y, 24, 500, .75, 'left', 4); txt(ctx, v, x, y + 72, fit(ctx, v, 290, 62, 300), 300, 1); });
+}
+function shade(ctx, y0, y1, a0, a1) { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, `rgba(6,8,20,${a0})`); g.addColorStop(1, `rgba(6,8,20,${a1})`); ctx.fillStyle = g; ctx.fillRect(0, y0, W, y1 - y0); }
+function brandBg(ctx, t) { const g = ctx.createLinearGradient(0, 0, W * .4, H); g.addColorStop(0, t.a.c1); g.addColorStop(1, t.a.c2); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); const v = ctx.createRadialGradient(W * .8, 200, 50, W * .8, 200, 900); v.addColorStop(0, 'rgba(255,255,255,.14)'); v.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H); }
+
+// ---------- the four looks ----------
+const LOOKS = {
+  // Like Strava: your photo, the route on top, three numbers
+  photo(ctx, t) {
+    S.photo ? cover(ctx, S.photo, 0, 0, W, H) : windowScene(ctx);
+    shade(ctx, 0, 380, .5, 0); shade(ctx, H * .42, H, 0, .78);
+    header(ctx, t);
+    routeMap(ctx, t, 60, 300, W - 120, 760, { landAlpha: .16 });
+    const [l1, l2] = smile(t); txt(ctx, l1, 80, 1330, fit(ctx, l1, W - 160, 76, 300), 300, 1); txt(ctx, l2, 80, 1420, fit(ctx, l2, W - 160, 76, 300), 300, 1);
+    stats(ctx, t, 1560);
+    txt(ctx, `${t.o.code} → ${t.d.code} · ${dateIn(t.dep, t.o.tz)}`, 80, 1780, 30, 400, .8);
+    footer(ctx, t);
+  },
+  // No photo needed: the route drawn across the planet, in the airline's colours
+  globe(ctx, t) {
+    brandBg(ctx, t); header(ctx, t);
+    globe(ctx, t, W / 2, 800, 420);
+    const head = `${t.o.city} → ${t.d.city}`;
+    txt(ctx, head, W / 2, 1430, fit(ctx, head, W - 160, 96, 200), 200, 1, 'center');
+    txt(ctx, `${dateIn(t.dep, t.o.tz, { day: 'numeric', month: 'long', year: 'numeric' })} · ${t.a.name}`, W / 2, 1500, 34, 400, .8, 'center');
+    const [l1, l2] = smile(t); txt(ctx, `${l1} ${l2}`, W / 2, 1640, fit(ctx, `${l1} ${l2}`, W - 160, 44, 300), 300, .95, 'center');
+    const n = countriesOn(t); txt(ctx, `${t.km.toLocaleString('en')} km · ${hm(t.mins)}${n ? ` · ${n} ${n === 1 ? 'country' : 'countries'}` : ''}`, W / 2, 1730, 32, 400, .8, 'center');
+    footer(ctx, t);
+  },
+  // For everyone, including the family WhatsApp group: a postcard home
+  postcard(ctx, t) {
+    brandBg(ctx, t); header(ctx, t);
+    ctx.save(); ctx.translate(W / 2, 760); ctx.rotate(-.03);
+    ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 20; ctx.fillStyle = '#fbf8f2'; ctx.fillRect(-440, -470, 880, 960); ctx.shadowColor = 'transparent';
+    ctx.save(); ctx.beginPath(); ctx.rect(-410, -440, 820, 760); ctx.clip(); S.photo ? cover(ctx, S.photo, -410, -440, 820, 760) : windowScene(ctx, -410, -440, 820, 760); ctx.restore();
+    ctx.font = font(44, 500); ctx.fillStyle = '#2a2420'; ctx.textAlign = 'left'; ctx.fillText(`${t.o.city} → ${t.d.city}`, -405, 395, 640);
+    ctx.font = font(30, 400); ctx.fillStyle = 'rgba(42,36,32,.7)'; ctx.fillText(dateIn(t.dep, t.o.tz, { day: 'numeric', month: 'long', year: 'numeric' }), -405, 445);
+    // stamp
+    ctx.save(); ctx.translate(320, 390); ctx.rotate(.12); ctx.strokeStyle = t.a.c1; ctx.lineWidth = 5; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.arc(0, 0, 82, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = t.a.c1; ctx.textAlign = 'center'; ctx.font = font(30, 600); ctx.fillText(t.d.code, 0, -6); ctx.font = font(20, 500); ctx.fillText(dateIn(t.arr, t.d.tz, { day: 'numeric', month: 'short' }).toUpperCase(), 0, 26); ctx.restore();
+    ctx.restore();
+    txt(ctx, 'Greetings from', 80, 1440, 44, 300, .85);
+    txt(ctx, t.d.city, 74, 1600, fit(ctx, t.d.city, W - 150, 170, 200), 200, 1, 'left', -4);
+    const [l1, l2] = smile(t); txt(ctx, `${l1} ${l2}`, 80, 1700, fit(ctx, `${l1} ${l2}`, W - 160, 40, 400), 400, .9);
+    txt(ctx, `${t.km.toLocaleString('en')} km · ${hm(t.mins)} · ${t.a.name}`, 80, 1770, 30, 400, .7);
+    footer(ctx, t);
+  },
+  // Transparent: drop it onto any photo inside Instagram or WhatsApp
+  sticker(ctx, t) {
+    ctx.clearRect(0, 0, W, H);
+    routeMap(ctx, t, 60, 360, W - 120, 760, { land: false });
+    ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 18;
+    txt(ctx, t.a.name, 80, 340, 40, 600, 1);
+    const [l1, l2] = smile(t); txt(ctx, l1, 80, 1250, fit(ctx, l1, W - 160, 72, 300), 300, 1); txt(ctx, l2, 80, 1336, fit(ctx, l2, W - 160, 72, 300), 300, 1);
+    stats(ctx, t, 1460);
+    ctx.shadowBlur = 0;
+  }
+};
+const fontsReady = Promise.all(['200 100px Inter', '300 60px Inter', '400 40px Inter', '500 30px Inter', '600 40px Inter'].map(f => document.fonts.load(f))).catch(() => {});
+async function draw(canvas = $('#card'), look = S.look) { await fontsReady; const ctx = canvas.getContext('2d'); ctx.clearRect(0, 0, W, H); LOOKS[look](ctx, trip()); }
+
+// ---------- the app ----------
+function apply() {
+  const t = trip(), a = t.a, r = document.documentElement.style;
+  r.setProperty('--a1', a.c1); r.setProperty('--a2', a.c2); r.setProperty('--acc', a.accent === '#FFFFFF' ? '#ffd08a' : a.accent);
+  document.querySelectorAll('#picker button').forEach(b => b.setAttribute('aria-pressed', b.dataset.k === S.id));
+  const logo = S.logos[S.id];
+  $('#aname').innerHTML = logo ? `<img alt="${a.name}" src="${logo.src}">` : `<span class="name">${a.name}</span>`;
+  $('#atrip').textContent = `${t.o.code} → ${t.d.code} · Landed ${dateIn(t.arr, t.d.tz, { day: 'numeric', month: 'short' })}, ${fmtTime(t.arr, t.d.tz)}`;
+  $('#nic').textContent = a.name.split(' ').map(w => w[0]).join('').slice(0, 2); $('#napp').textContent = a.name;
+  $('#ntitle').textContent = `Welcome to ${t.d.city} ✈️`; $('#shtitle').textContent = `${t.o.city} → ${t.d.city}`;
+  const now = new Date(t.arr + 4 * 6e4); $('#lclock').textContent = fmtTime(+now, t.d.tz); $('#sbt').textContent = fmtTime(+now, t.d.tz);
+  $('#ldate').textContent = new Intl.DateTimeFormat('en-GB', { timeZone: t.d.tz, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
+  draw();
+}
+function setLook(l) { S.look = l; document.querySelectorAll('#looks button').forEach(b => b.setAttribute('aria-pressed', b.dataset.look === l)); $('#cw').classList.toggle('sticker', l === 'sticker'); draw(); }
+function landing() { $('#lock').classList.remove('gone'); $('#note').classList.remove('in'); setTimeout(() => $('#note').classList.add('in'), 900); }
+$('#picker').innerHTML = Object.entries(A).map(([k, a]) => `<button type="button" data-k="${k}"><i style="background:${a.c1}"></i>${a.name}</button>`).join('');
+$('#picker').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.id = b.dataset.k; apply(); history.replaceState(null, '', '?airline=' + S.id); });
+$('#looks').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setLook(b.dataset.look); });
+$('#note').addEventListener('click', () => $('#lock').classList.add('gone'));
+$('#replay').addEventListener('click', landing);
+$('#photo').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { S.photo = im; if (S.look === 'globe' || S.look === 'sticker') setLook('photo'); else draw(); }; im.src = URL.createObjectURL(f); });
+$('#logo').addEventListener('change', e => { const f = e.target.files && e.target.files[0]; if (!f) return; const im = new Image(); im.onload = () => { S.logos[S.id] = im; apply(); }; im.src = URL.createObjectURL(f); });
+
+// ---------- sharing ----------
+const blobOf = c => new Promise(res => c.toBlob(res, 'image/png'));
+const fileName = () => { const t = trip(); return `flight-story-${t.o.code}-${t.d.code}-${S.look}.png`.toLowerCase(); };
+function download(blob) { const u = URL.createObjectURL(blob), a = document.createElement('a'); a.href = u; a.download = fileName(); document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000); }
+async function nativeShare() {
+  const blob = await blobOf($('#card')), file = new File([blob], fileName(), { type: 'image/png' });
+  try { if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file] }); return true; } } catch (e) { if (e && e.name === 'AbortError') return true; }
+  return false;
+}
+const openSheet = on => { $('#veil').classList.toggle('on', on); $('#sheet').classList.toggle('on', on); if (on) $('#thumb').getContext('2d').drawImage($('#card'), 0, 0, 216, 384); };
+const touch = matchMedia('(pointer: coarse)').matches;
+$('#share').addEventListener('click', async () => { if (touch && await nativeShare()) return; openSheet(true); });
+$('#veil').addEventListener('click', () => openSheet(false));
+$('#save').addEventListener('click', async () => download(await blobOf($('#card'))));
+$('#sheet').addEventListener('click', async e => {
+  const b = e.target.closest('[data-to]'); if (!b) return; const to = b.dataset.to; openSheet(false);
+  if (to === 'save') return download(await blobOf($('#card')));
+  if (to === 'more') { if (!(await nativeShare())) download(await blobOf($('#card'))); return; }
+  posted(to);
+});
+// A pretend "posted" screen for the pitch, with friends reacting
+async function posted(to) {
+  const pc = $('#pc'), x = pc.getContext('2d');
+  if (S.look === 'sticker') { windowScene(x); x.drawImage($('#card'), 0, 0); } else { x.clearRect(0, 0, W, H); x.drawImage($('#card'), 0, 0); }
+  const p = $('#posted'); p.querySelector('.who').childNodes[1].textContent = to === 'story' ? 'Your story ' : 'My status ';
+  p.classList.remove('on'); void p.offsetWidth; p.classList.add('on');
+  p.querySelectorAll('.react').forEach(n => n.remove());
+  const t = trip(), reacts = ['Mom ❤️', 'Rahul 🔥', `Priya 😍 how was ${t.d.city}??`, 'Papa 👍 safe landing', 'Ananya ✈️ take me next time'];
+  reacts.forEach((r, i) => setTimeout(() => { if (!p.classList.contains('on')) return; const n = document.createElement('div'); n.className = 'react'; n.textContent = r; n.style.left = (16 + (i % 2) * 90) + 'px'; p.appendChild(n); }, 700 + i * 650));
+  const toast = $('#toast'); toast.classList.remove('on'); toast.textContent = `Shared. Your friends just saw ${t.a.name} take you to ${t.d.city}.`;
+  setTimeout(() => toast.classList.add('on'), 3600);
+}
+$('#px').addEventListener('click', () => { $('#posted').classList.remove('on'); $('#toast').classList.remove('on'); });
+
+// ---------- start ----------
+S.id = A[q.get('airline')] ? q.get('airline') : 'emirates';
+setLook(['photo', 'globe', 'postcard', 'sticker'].includes(q.get('look')) ? q.get('look') : 'photo');
+apply(); if (q.get('lock') !== '0') landing(); else $('#lock').classList.add('gone');
+// Map shapes: land for the maps, countries to count what you flew over
+Promise.all([fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json').then(r => r.json()), fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json())])
+  .then(([l, c]) => { S.land = topojson.feature(l, l.objects.land); S.countries = topojson.feature(c, c.objects.countries).features.map(f => ({ f, n: f.properties.name, b: d3.geoBounds(f) })); draw(); })
+  .catch(() => {});
+window.FS = { S, draw, setLook, trip };
+}
+</script>
+</body>
+</html>
