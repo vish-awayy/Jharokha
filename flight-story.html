@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#07091a">
 <title>Flight Story · a concept for airlines</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
 <style>
 /* Flight Story: a post-flight story card an airline gives its passengers. Concept only. */
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
@@ -264,74 +264,126 @@ function windowScene(ctx, x = 0, y = 0, w = W, h = H) {
   ctx.fillStyle = '#9aa1b0'; ctx.beginPath(); ctx.moveTo(x + w * .925, y + h * .657); ctx.lineTo(x + w * .965, y + h * .6); ctx.lineTo(x + w * .975, y + h * .604); ctx.lineTo(x + w * .952, y + h * .672); ctx.closePath(); ctx.fill();
   ctx.restore();
 }
-// The globe from Jharokha's route card: soft land, night side, the route glowing
-function globe(ctx, t, cx, cy, R, o = {}) {
+// ---------- type ----------
+const serif = (z, it = false) => `${it ? 'italic ' : ''}400 ${z}px "Instrument Serif", Georgia, serif`;
+function stxt(ctx, s, x, y, z, it = false, al = 1, align = 'center') { ctx.font = serif(z, it); ctx.fillStyle = `rgba(255,255,255,${al})`; ctx.textAlign = align; ctx.fillText(s, x, y); }
+function sfit(ctx, s, max, z, it = false) { ctx.font = serif(z, it); while (z > 30 && ctx.measureText(s).width > max) { z -= 4; ctx.font = serif(z, it); } return z; }
+const caps = (ctx, s, x, y, z = 26, al = .7, align = 'center', w = 500) => txt(ctx, s.toUpperCase(), x, y, z, w, al, align, Math.round(z * .22));
+function brandTop(ctx, t, al = .9) {
+  const im = logoImg();
+  if (im) { const s = Math.min(300 / im.width, 64 / im.height); ctx.globalAlpha = al; ctx.drawImage(im, W / 2 - im.width * s / 2, 120 - im.height * s / 2, im.width * s, im.height * s); ctx.globalAlpha = 1; }
+  else caps(ctx, t.a.name, W / 2, 132, 30, al, 'center', 600);
+}
+const pretty = t => `${t.o.city} to ${t.d.city}`;
+const metaLine = t => { const n = countriesOn(t); return [hm(t.mins), `${t.km.toLocaleString('en')} km`, n > 1 ? `${n} countries` : null].filter(Boolean).join('   ·   '); };
+const longDate = t => dateIn(t.dep, t.o.tz, { day: 'numeric', month: 'long', year: 'numeric' });
+
+// ---------- the dotted globe ----------
+let DOTS = null;
+function buildDots() {   // land as an even grid of dots, sampled once from the map
+  const w = 1440, h = 720, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d');
+  const proj = d3.geoEquirectangular().scale(w / (2 * Math.PI)).translate([w / 2, h / 2]);
+  x.beginPath(); d3.geoPath(proj, x)(S.land); x.fillStyle = '#000'; x.fill();
+  const data = x.getImageData(0, 0, w, h).data, out = [];
+  for (let lat = -78; lat <= 82; lat += 1.05) { const step = 1.05 / Math.max(.25, Math.cos(lat * Math.PI / 180)); for (let lon = -180; lon < 180; lon += step) { const [px, py] = proj([lon, lat]); if (data[(Math.min(h - 1, Math.floor(py)) * w + Math.floor(px)) * 4 + 3] > 120) out.push([lon, lat]); } }
+  DOTS = out;
+}
+function dotGlobe(ctx, t, cx, cy, R) {
   if (!window.d3) return;
-  const mid = t.pts[80], proj = d3.geoOrthographic().scale(R).translate([cx, cy]).rotate([-mid.lon, -Math.max(-55, Math.min(55, mid.lat)) * .8]).clipAngle(90), path = d3.geoPath(proj, ctx);
-  const acc = t.a.accent === '#FFFFFF' ? '#ffffff' : t.a.accent;
+  const mid = t.pts[80], lat0 = Math.max(-50, Math.min(50, mid.lat)) * .75, c0 = [mid.lon, lat0];
+  const proj = d3.geoOrthographic().scale(R).translate([cx, cy]).rotate([-mid.lon, -lat0]).clipAngle(90), path = d3.geoPath(proj, ctx);
+  const acc = t.a.accent === '#FFFFFF' ? '#ffffff' : t.a.accent, night = [t.sun.subLon + 180, -t.sun.subLat];
   ctx.save();
-  const halo = ctx.createRadialGradient(cx, cy, R * .92, cx, cy, R * 1.28); halo.addColorStop(0, 'rgba(255,255,255,.16)'); halo.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = halo; ctx.fillRect(cx - R * 1.4, cy - R * 1.4, R * 2.8, R * 2.8);
-  if (o.glass) { ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 60; }
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fillStyle = o.glass ? 'rgba(10,16,40,.35)' : 'rgba(255,255,255,.08)'; ctx.fill(); ctx.shadowBlur = 0;
-  ctx.beginPath(); path(d3.geoGraticule10()); ctx.strokeStyle = 'rgba(255,255,255,.07)'; ctx.lineWidth = 1.5; ctx.stroke();
-  if (S.land) { ctx.beginPath(); path(S.land); ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.fill(); }
-  ctx.beginPath(); path(d3.geoCircle().center([t.sun.subLon + 180, -t.sun.subLat]).radius(90)()); ctx.fillStyle = 'rgba(3,8,22,.3)'; ctx.fill();
-  const sheen = ctx.createRadialGradient(cx - R * .4, cy - R * .45, 0, cx - R * .4, cy - R * .45, R * 1.1); sheen.addColorStop(0, 'rgba(255,255,255,.16)'); sheen.addColorStop(1, 'rgba(255,255,255,0)'); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fillStyle = sheen; ctx.fill();
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.strokeStyle = 'rgba(255,255,255,.28)'; ctx.lineWidth = 2; ctx.stroke();
+  // glow behind, the body, a lit edge
+  let g = ctx.createRadialGradient(cx, cy, R * .6, cx, cy, R * 1.75); g.addColorStop(0, `rgba(${hex(t.a.c1).join(',')},.55)`); g.addColorStop(1, `rgba(${hex(t.a.c1).join(',')},0)`); ctx.fillStyle = g; ctx.fillRect(cx - R * 2, cy - R * 2, R * 4, R * 4);
+  g = ctx.createRadialGradient(cx - R * .35, cy - R * .4, R * .1, cx, cy, R); g.addColorStop(0, 'rgba(40,46,78,1)'); g.addColorStop(1, 'rgba(8,10,22,1)'); ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fillStyle = g; ctx.fill();
+  if (DOTS) {
+    ctx.fillStyle = '#fff';
+    for (const p of DOTS) {
+      const dist = d3.geoDistance(p, c0); if (dist > 1.53) continue;
+      const xy = proj(p), face = Math.cos(dist), dark = d3.geoDistance(p, night) < 1.5708;
+      ctx.globalAlpha = (.14 + .72 * face) * (dark ? .42 : 1); ctx.beginPath(); ctx.arc(xy[0], xy[1], R / 230 * (.55 + .45 * face), 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+  g = ctx.createRadialGradient(cx, cy, R * .9, cx, cy, R * 1.06); g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(.82, 'rgba(190,210,255,.22)'); g.addColorStop(1, 'rgba(190,210,255,0)'); ctx.beginPath(); ctx.arc(cx, cy, R * 1.06, 0, 7); ctx.fillStyle = g; ctx.fill();
+  // the route: a faint trace on the ground and a lifted, glowing arc
   const line = { type: 'LineString', coordinates: t.pts.map(p => [p.lon, p.lat]) };
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.beginPath(); path(line); ctx.strokeStyle = acc; ctx.lineWidth = R / 60; ctx.shadowColor = acc; ctx.shadowBlur = R / 14; ctx.stroke(); ctx.shadowBlur = 0;
-  const pin = (p, big) => { const xy = proj([p.lon, p.lat]); if (!xy) return; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xy[0], xy[1], R / (big ? 34 : 44), 0, 7); ctx.fill(); if (big) { ctx.strokeStyle = 'rgba(255,255,255,.4)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(xy[0], xy[1], R / 18, 0, 7); ctx.stroke(); } if (o.labels !== false) txt(ctx, p.code, xy[0] + R / 22, xy[1] - R / 22, Math.round(R / 11), 600, 1); };
-  pin(t.o, false); pin(t.d, true);
+  ctx.beginPath(); path(line); ctx.setLineDash([2, 10]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 3; ctx.stroke(); ctx.setLineDash([]);
+  const lift = Math.min(.24, .05 + t.km / 55000), arc = t.pts.map((p, k) => { const xy = proj([p.lon, p.lat]), s = 1 + lift * Math.sin(Math.PI * k / 160); return [cx + (xy[0] - cx) * s, cy + (xy[1] - cy) * s]; });
+  const stroke = (w, style, blur) => { ctx.beginPath(); arc.forEach(([x, y], k) => k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.lineWidth = w; ctx.strokeStyle = style; ctx.shadowColor = acc; ctx.shadowBlur = blur; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke(); ctx.shadowBlur = 0; };
+  const lg = ctx.createLinearGradient(arc[0][0], arc[0][1], arc[160][0], arc[160][1]); lg.addColorStop(0, 'rgba(255,255,255,.95)'); lg.addColorStop(1, acc);
+  stroke(R / 40, `rgba(${hex(acc).join(',')},.25)`, R / 10); stroke(R / 110, lg, R / 30);
+  [[t.o, arc[0]], [t.d, arc[160]]].forEach(([p, xy], k) => {
+    ctx.fillStyle = '#fff'; ctx.shadowColor = acc; ctx.shadowBlur = 24; ctx.beginPath(); ctx.arc(xy[0], xy[1], R / 70, 0, 7); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(xy[0], xy[1], R / 30, 0, 7); ctx.stroke();
+    const leftSide = xy[0] < cx; caps(ctx, p.code, xy[0] + (leftSide ? -R / 18 : R / 18), xy[1] + 10, Math.round(R / 15), .95, leftSide ? 'right' : 'left', 600);
+  });
   ctx.restore();
+}
+function darkBg(ctx, t) {
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#04050b'); g.addColorStop(.6, rgb(mix(hex(t.a.c2), [4, 5, 11], .6))); g.addColorStop(1, rgb(mix(hex(t.a.c2), [4, 5, 11], .15))); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  let s = 5; const rnd = () => (s = (s * 9301 + 49297) % 233280) / 233280; ctx.fillStyle = '#fff';
+  for (let i = 0; i < 120; i++) { ctx.globalAlpha = rnd() * .35 + .05; ctx.beginPath(); ctx.arc(rnd() * W, rnd() * H, rnd() * 1.6 + .4, 0, 7); ctx.fill(); } ctx.globalAlpha = 1;
+}
+// The route as one fine line, like a run on Strava
+function trace(ctx, t, x, y, w, h) {
+  if (!window.d3) return;
+  const line = { type: 'LineString', coordinates: t.pts.map(p => [p.lon, p.lat]) };
+  const proj = d3.geoMercator().fitExtent([[x, y], [x + w, y + h]], line), path = d3.geoPath(proj, ctx);
+  ctx.save(); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath(); path(line); ctx.strokeStyle = '#fff'; ctx.lineWidth = 7; ctx.shadowColor = 'rgba(0,0,0,.35)'; ctx.shadowBlur = 16; ctx.stroke(); ctx.shadowBlur = 0;
+  [t.o, t.d].forEach((p, k) => { const [px, py] = proj([p.lon, p.lat]); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(px, py, k ? 13 : 10, 0, 7); ctx.fill(); if (k) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(px, py, 24, 0, 7); ctx.stroke(); } caps(ctx, p.code, px, py + 62, 26, .9, 'center', 600); });
+  ctx.restore();
+}
+// Two big numbers and the route: the overlay for photos and the sticker
+function overlay(ctx, t, top) {
+  caps(ctx, 'Distance', W / 2, top, 26, .75); txt(ctx, `${t.km.toLocaleString('en')} km`, W / 2, top + 118, 118, 300, 1, 'center', -3);
+  caps(ctx, 'Time in the air', W / 2, top + 210, 26, .75); txt(ctx, hm(t.mins), W / 2, top + 328, 118, 300, 1, 'center', -3);
+  trace(ctx, t, W / 2 - 300, top + 400, 600, 180);
+  stxt(ctx, pretty(t), W / 2, top + 720, sfit(ctx, pretty(t), W - 200, 72, true), true, .95);
 }
 
 // ---------- the four looks: few words, big picture ----------
 const LOOKS = {
   globe(ctx, t) {
-    skyBg(ctx, t); header(ctx, t, .9);
-    globe(ctx, t, W / 2, 830, 450);
-    const head = `${t.o.city} → ${t.d.city}`;
-    txt(ctx, head, 84, 1560, fit(ctx, head, W - 168, 84, 300, -2), 300, 1, 'left', -2);
-    txt(ctx, statLine(t), 86, 1640, 34, 400, .75);
-    txt(ctx, dateIn(t.dep, t.o.tz, { day: 'numeric', month: 'long', year: 'numeric' }), 86, 1700, 34, 400, .5);
+    darkBg(ctx, t); brandTop(ctx, t);
+    dotGlobe(ctx, t, W / 2, 820, 430);
+    stxt(ctx, pretty(t), W / 2, 1500, sfit(ctx, pretty(t), W - 150, 124, true), true, 1);
+    caps(ctx, metaLine(t), W / 2, 1600, 26, .72);
+    caps(ctx, longDate(t), W / 2, 1660, 22, .42);
     footer(ctx, t);
   },
   photo(ctx, t) {
     S.photo ? cover(ctx, S.photo, 0, 0, W, H) : windowScene(ctx);
-    shade(ctx, 0, 360, .45, 0); shade(ctx, H * .5, H, 0, .72);
-    header(ctx, t, .95);
-    globe(ctx, t, W / 2, 640, 300, { glass: true });
-    const [l1, l2] = smile(t), z = Math.min(fit(ctx, l1, W - 168, 88, 300, -2), fit(ctx, l2, W - 168, 88, 300, -2));
-    txt(ctx, l1, 84, 1500, z, 300, 1, 'left', -2); txt(ctx, l2, 84, 1500 + z * 1.1, z, 300, 1, 'left', -2);
-    txt(ctx, statLine(t), 86, 1720, 32, 400, .8);
+    shade(ctx, 0, 340, .5, 0); shade(ctx, H * .3, H, 0, .78);
+    brandTop(ctx, t, .95);
+    overlay(ctx, t, 940);
     footer(ctx, t);
   },
   postcard(ctx, t) {
-    skyBg(ctx, t, .7); header(ctx, t, .9);
-    ctx.save(); ctx.translate(W / 2, 800); ctx.rotate(-.035);
-    ctx.shadowColor = 'rgba(0,0,0,.4)'; ctx.shadowBlur = 60; ctx.shadowOffsetY = 26; ctx.fillStyle = '#fbf8f2'; ctx.fillRect(-430, -500, 860, 1000); ctx.shadowColor = 'transparent';
-    ctx.save(); ctx.beginPath(); ctx.rect(-400, -470, 800, 820); ctx.clip(); S.photo ? cover(ctx, S.photo, -400, -470, 800, 820) : windowScene(ctx, -400, -470, 800, 820); ctx.restore();
-    ctx.font = font(40, 500); ctx.fillStyle = '#2a2420'; ctx.textAlign = 'left'; ctx.fillText(`${t.o.code} → ${t.d.code}`, -398, 432);
-    ctx.font = font(28, 400); ctx.fillStyle = 'rgba(42,36,32,.6)'; ctx.fillText(dateIn(t.dep, t.o.tz, { day: 'numeric', month: 'long', year: 'numeric' }), -398, 474);
-    ctx.save(); ctx.translate(318, 430); ctx.rotate(.14); ctx.strokeStyle = t.a.c1; ctx.lineWidth = 5; ctx.setLineDash([9, 8]); ctx.beginPath(); ctx.arc(0, 0, 70, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = t.a.c1; ctx.textAlign = 'center'; ctx.font = font(30, 600); ctx.fillText(t.d.code, 0, 4); ctx.font = font(17, 600); ctx.fillText('ARRIVED', 0, 30); ctx.restore();
+    darkBg(ctx, t); brandTop(ctx, t);
+    let g = ctx.createRadialGradient(W / 2, 760, 100, W / 2, 760, 900); g.addColorStop(0, `rgba(${hex(t.a.c1).join(',')},.5)`); g.addColorStop(1, `rgba(${hex(t.a.c1).join(',')},0)`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    ctx.save(); ctx.translate(W / 2, 790); ctx.rotate(-.035);
+    ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 70; ctx.shadowOffsetY = 30; ctx.fillStyle = '#fbf8f2'; ctx.fillRect(-420, -500, 840, 990); ctx.shadowColor = 'transparent';
+    ctx.save(); ctx.beginPath(); ctx.rect(-392, -472, 784, 812); ctx.clip(); S.photo ? cover(ctx, S.photo, -392, -472, 784, 812) : windowScene(ctx, -392, -472, 784, 812); ctx.restore();
+    ctx.font = serif(46, true); ctx.fillStyle = '#2a2420'; ctx.textAlign = 'left'; ctx.fillText(pretty(t), -390, 420, 560);
+    ctx.font = font(22, 500); ctx.fillStyle = 'rgba(42,36,32,.55)'; try { ctx.letterSpacing = '4px'; } catch (e) {} ctx.fillText(longDate(t).toUpperCase(), -390, 458); try { ctx.letterSpacing = '0px'; } catch (e) {}
+    ctx.save(); ctx.translate(318, 418); ctx.rotate(.14); ctx.strokeStyle = t.a.c1; ctx.lineWidth = 4; ctx.setLineDash([8, 7]); ctx.beginPath(); ctx.arc(0, 0, 66, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = t.a.c1; ctx.textAlign = 'center'; ctx.font = font(28, 600); ctx.fillText(t.d.code, 0, 4); ctx.font = font(15, 600); ctx.fillText('ARRIVED', 0, 28); ctx.restore();
     ctx.restore();
-    txt(ctx, 'Greetings from', 84, 1520, 40, 300, .8);
-    txt(ctx, t.d.city, 78, 1680, fit(ctx, t.d.city, W - 160, 160, 200, -5), 200, 1, 'left', -5);
+    stxt(ctx, 'Greetings from', W / 2, 1490, 64, true, .85);
+    stxt(ctx, t.d.city, W / 2, 1680, sfit(ctx, t.d.city, W - 140, 210), false, 1);
     footer(ctx, t);
   },
   sticker(ctx, t) {
     ctx.clearRect(0, 0, W, H);
-    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.5)'; ctx.shadowBlur = 24;
-    globe(ctx, t, W / 2, 820, 380, { glass: true });
-    txt(ctx, `${t.o.code} → ${t.d.code}`, W / 2, 1400, 120, 300, 1, 'center', -3);
-    txt(ctx, statLine(t), W / 2, 1480, 36, 500, .95, 'center');
-    txt(ctx, t.a.name, W / 2, 1546, 32, 600, .85, 'center');
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 22;
+    brandTop(ctx, t, 1); overlay(ctx, t, 640);
     ctx.restore();
   }
 };
-const fontsReady = Promise.all(['200 100px Inter', '300 60px Inter', '400 40px Inter', '500 30px Inter', '600 40px Inter'].map(f => document.fonts.load(f))).catch(() => {});
+const fontsReady = Promise.all(['200 100px Inter', '300 60px Inter', '400 40px Inter', '500 30px Inter', '600 40px Inter', '400 100px "Instrument Serif"', 'italic 400 100px "Instrument Serif"'].map(f => document.fonts.load(f))).catch(() => {});
 async function draw() {
   await fontsReady; const t = trip(), c = $('#card'), ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H); LOOKS[S.look](ctx, t);
   // live thumbnails of every look
@@ -408,7 +460,7 @@ S.id = A[q.get('airline')] ? q.get('airline') : 'emirates';
 setLook(LOOK_NAMES[q.get('look')] ? q.get('look') : 'globe');
 apply(); if (q.get('lock') !== '0') landing(); else $('#lock').classList.add('gone');
 Promise.all([fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json').then(r => r.json()), fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json').then(r => r.json())])
-  .then(([l, c]) => { S.land = topojson.feature(l, l.objects.land); S.countries = topojson.feature(c, c.objects.countries).features.map(f => ({ f, n: f.properties.name, b: d3.geoBounds(f) })); Object.values(cache).forEach(t => { t.n = null; }); draw(); })
+  .then(([l, c]) => { S.land = topojson.feature(l, l.objects.land); S.countries = topojson.feature(c, c.objects.countries).features.map(f => ({ f, n: f.properties.name, b: d3.geoBounds(f) })); Object.values(cache).forEach(t => { t.n = null; }); buildDots(); draw(); })
   .catch(() => {});
 window.FS = { S, draw, setLook, trip };
 }
