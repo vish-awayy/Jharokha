@@ -88,4 +88,7 @@ let lastLand = null;
 JK.renderStory = land => { lastLand = land; render(land); const r = R(); if (!regions(r)) loadShapes().then(s => { if (s && R() === r) { regions(r); render(lastLand); if (window.JKX && JKX.renderBadges) JKX.renderBadges(); } }); };
 JK.onNow = m => highlight(m);
 JK.regionAt = regionAt; JK.overText = overText; JK.regions = () => R() && regions(R());
+// For the before/after cards
+JK.storyRows = () => R() ? rows(lastLand) : []; JK.stamp = stamp; JK.overList = overList;
+JK.loadPlaces = () => loadShapes().then(s => { if (s && R()) regions(R()); return !!s; });
 }

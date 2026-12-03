@@ -20,7 +20,7 @@ function logoImage(id) {
 }
 // Fixed line on every airline-styled card
 function concept(ctx) { const t = T(); if (!t) return; txt(ctx, `Concept by Jharokha · not affiliated with ${t.name}`, W / 2, H - 46, 24, 400, .62, 'center'); }
-const TPLS = [['depart', 'Taking off'], ['ticket', 'Sky pass'], ['route', 'Route'], ['photo', 'Window photo'], ['landed', 'Landed']];
+const TPLS = [['before', 'Before the flight'], ['after', 'After the flight'], ['depart', 'Taking off'], ['ticket', 'Sky pass'], ['route', 'Route'], ['photo', 'Window photo'], ['landed', 'Landed']];
 
 // ---------- helpers ----------
 const R = () => JK.run;
@@ -135,15 +135,10 @@ function drawTicket(ctx) {
   for (let k = 0; k < n; k++) { ctx.fillStyle = JK.skyMid(skyAt(Math.round(k / (n - 1) * mins))); const bh = 120 + 60 * Math.abs(Math.sin(k * 1.7)); ctx.fillRect(x + 60 + k * bw, y + cut + 50 + (180 - bh) / 2, Math.max(2, bw - 3), bh); }
   txt(ctx, f.highlight, x + 60, y + h - 50, 30, 400, .85);
 }
-function drawRoute(ctx, at) {
-  const r = R(), { o, d, mins } = r, f = facts();
-  const i = at == null ? Math.round(mins / 2) : at;
-  skyFill(ctx, skyAt(i));
-  ctx.fillStyle = 'rgba(8,14,34,.25)'; ctx.fillRect(0, 0, W, H);
-  tint(ctx, .78); brand(ctx);
-  let y = SH.caption ? caption(ctx, 340) : 330;
-  if (window.d3) {
-    const S = 880, cx = W / 2, cy = Math.max(860, y + 480), mid = r.pts[Math.floor(r.pts.length / 2)];
+function globe(ctx, cx, cy, S, i, labels = true) {
+  const r = R(), { o, d, mins } = r, mid = r.pts[Math.floor(r.pts.length / 2)];
+  if (!window.d3) return;
+  {
     const proj = d3.geoOrthographic().scale(S / 2).translate([cx, cy]).rotate([-mid.lon, -Math.max(-60, Math.min(60, mid.lat)) * .8]).clipAngle(90), path = d3.geoPath(proj, ctx);
     ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, S / 2, 0, 7); ctx.fillStyle = 'rgba(255,255,255,.1)'; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,.3)'; ctx.lineWidth = 2; ctx.stroke();
     ctx.beginPath(); path(d3.geoGraticule10()); ctx.strokeStyle = 'rgba(255,255,255,.08)'; ctx.lineWidth = 1; ctx.stroke();
@@ -153,11 +148,20 @@ function drawRoute(ctx, at) {
     const line = arr => ({ type: 'LineString', coordinates: arr.map(q => [q.lon, q.lat]) });
     ctx.beginPath(); path(line(r.pts.filter((_, k) => k % 4 === 0 || k === mins))); ctx.setLineDash([3, 12]); ctx.lineCap = 'round'; ctx.strokeStyle = 'rgba(255,255,255,.75)'; ctx.lineWidth = 4; ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath(); path(line(r.pts.slice(0, i + 1).filter((_, k) => k % 3 === 0).concat([p]))); ctx.strokeStyle = ACC(); ctx.lineWidth = 8; ctx.stroke();
-    const pin = (q, label) => { const xy = proj([q.lon, q.lat]); if (!xy) return; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xy[0], xy[1], 10, 0, 7); ctx.fill(); txt(ctx, label, xy[0] + 18, xy[1] - 16, 40, 600, 1); };
+    const pin = (q, label) => { const xy = proj([q.lon, q.lat]); if (!xy) return; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(xy[0], xy[1], 10, 0, 7); ctx.fill(); if (labels) txt(ctx, label, xy[0] + 18, xy[1] - 16, Math.round(S / 22), 600, 1); };
     pin(o, o.code); pin(d, d.code);
-    const xy = proj([p.lon, p.lat]); if (xy) { ctx.fillStyle = ACC(); ctx.beginPath(); ctx.arc(xy[0], xy[1], 18, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke(); }
+    const xy = proj([p.lon, p.lat]); if (xy) { ctx.fillStyle = ACC(); ctx.beginPath(); if (i < mins) { ctx.arc(xy[0], xy[1], 18, 0, 7); ctx.fill(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.stroke(); } }
     ctx.restore();
   }
+}
+function drawRoute(ctx, at) {
+  const r = R(), { o, d, mins } = r, f = facts();
+  const i = at == null ? Math.round(mins / 2) : at;
+  skyFill(ctx, skyAt(i));
+  ctx.fillStyle = 'rgba(8,14,34,.25)'; ctx.fillRect(0, 0, W, H);
+  tint(ctx, .78); brand(ctx);
+  let y = SH.caption ? caption(ctx, 340) : 330;
+  globe(ctx, W / 2, Math.max(860, y + 480), 880, i);
   txt(ctx, `${o.city} to ${d.city}`, 90, 1560, fit(ctx, `${o.city} to ${d.city}`, W - 180, 76, 300), 300, 1);
   txt(ctx, `${f.km} km · ${hm(mins)} · ${f.day}`, 92, 1630, 36, 400, .85);
   const ov = JK.overText ? JK.overText(r) : '';
@@ -197,9 +201,74 @@ function drawLanded(ctx) {
   }
   txt(ctx, `${r.o.code} to ${d.code} · ${f.day}${SH.seat ? ' · seat ' + f.seat : ''}`, 90, 1780, 34, 400, .85);
 }
-const DRAW = { depart: drawDepart, ticket: drawTicket, route: drawRoute, photo: drawPhoto, landed: drawLanded };
+// ---------- before and after: the flight as a story, for social media ----------
+const KIND = { sunset: '#ff8a5c', sunrise: '#ffb25e', aurora: '#7dffc4', glory: '#ffd08a', water: '#8ec8ff', land: '#d9c7a0' };
+// The moments worth a line on the card: sky events first, then the places below, in flight order
+function moments(n = 6) {
+  const rows = (JK.storyRows ? JK.storyRows() : []).filter(x => KIND[x.kind]);
+  const sky = rows.filter(x => !['land', 'water'].includes(x.kind)), places = rows.filter(x => ['land', 'water'].includes(x.kind));
+  return sky.concat(places.slice(0, Math.max(0, n - sky.length))).slice(0, n).sort((a, b) => a.i - b.i);
+}
+function placesSeen() {
+  const regs = (JK.regions && JK.regions()) || [], land = [...new Set(regs.filter(x => !x.water).map(x => x.name))], sea = [...new Set(regs.filter(x => x.water && x.to - x.from >= 25).map(x => x.name))];
+  return { land, sea };
+}
+const listText = l => l.length < 2 ? (l[0] || '') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
+function drawBefore(ctx) {
+  const r = R(), { o, d, dep, mins } = r, f = facts();
+  ctx.fillStyle = skyStops(ctx, 0, 0, 0, H); ctx.fillRect(0, 0, W, H); ctx.fillStyle = 'rgba(8,14,34,.42)'; ctx.fillRect(0, 0, W, H);
+  tint(ctx, .74); brand(ctx);
+  let y = SH.caption ? caption(ctx, 340, 60) : (txt(ctx, f.countdown || 'Up next', 90, 380, 44, 400, .85), 380);
+  y += 150;
+  txt(ctx, `${o.code} → ${d.code}`, 84, y, 150, 200, 1, 'left', -5);
+  txt(ctx, `${o.city} to ${d.city} · ${fmtTime(dep, o.tz)}`, 92, y + 70, fit(ctx, `${o.city} to ${d.city} · ${fmtTime(dep, o.tz)}`, W - 184, 40, 400), 400, .85);
+  y += 130;
+  const list = moments(6), step = 128, block = 90 + Math.max(1, list.length) * step, room = 1620 - y;
+  const spare = room - block - 40;
+  if (spare > 360) { const S = Math.min(620, spare - 40); globe(ctx, W / 2, y + S / 2 + 10, S, 0); y += S + 60; }
+  else y += Math.max(0, (room - block) / 2);
+  txt(ctx, 'What my window will show', 90, y + 20, 46, 500, 1);
+  const top = y + 120;
+  if (!list.length) txt(ctx, f.highlight, 90, top, 40, 300, .9);
+  if (list.length > 1) { ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fillRect(337, top - 10, 3, step * (list.length - 1) + 20); }
+  list.forEach((m, k) => {
+    const yy = top + k * step, st = JK.stamp(m.i);
+    txt(ctx, st.big, 290, yy + 14, 42, 300, 1, 'right'); txt(ctx, st.small, 290, yy + 54, 24, 400, .65, 'right');
+    ctx.fillStyle = KIND[m.kind]; ctx.beginPath(); ctx.arc(338, yy, 14, 0, 7); ctx.fill();
+    txt(ctx, m.t, 380, yy + 16, fit(ctx, m.t, W - 470, 46, 400), 400, 1);
+  });
+  ctx.fillStyle = 'rgba(255,255,255,.16)'; ctx.beginPath(); ctx.roundRect(70, 1660, W - 140, 130, 36); ctx.fill();
+  const win = SH.seat ? `Seat ${f.seat}` : `${f.side[0].toUpperCase() + f.side.slice(1)} window`;
+  txt(ctx, `${win} · ${hm(mins)} · ${f.day}`, W / 2, 1740, fit(ctx, `${win} · ${hm(mins)} · ${f.day}`, W - 220, 40, 400), 400, 1, 'center');
+}
+function drawAfter(ctx) {
+  const r = R(), { o, d, mins } = r, f = facts(), pl = placesSeen();
+  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, '#0a1230'); g.addColorStop(1, JK.skyMid(r.pts[r.pts.length - 1].el)); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  tint(ctx, .82); brand(ctx);
+  let y = SH.caption ? caption(ctx, 330, 56) : (txt(ctx, 'What I saw from my window', 90, 360, 44, 400, .85), 360);
+  y += 50;
+  if (SH.photo) {
+    const im = SH.photo, bx = 70, bw = W - 140, bh = 560, sc = Math.max(bw / im.width, bh / im.height);
+    ctx.save(); ctx.beginPath(); ctx.roundRect(bx, y, bw, bh, 44); ctx.clip(); ctx.drawImage(im, bx + (bw - im.width * sc) / 2, y + (bh - im.height * sc) / 2, im.width * sc, im.height * sc); ctx.restore();
+    y += bh + 130;
+  } else if (window.d3) { globe(ctx, W / 2, y + 360, 680, mins); y += 830; }
+  else { stripBar(ctx, 90, y + 40, W - 180, 90); y += 300; }
+  const head = `${o.city} → ${d.city}`;
+  txt(ctx, head, 84, y, fit(ctx, head, W - 170, 100, 200), 200, 1, 'left', -3);
+  y += 130;
+  const tz = Math.abs(f.h) < 1 ? null : `${f.h > 0 ? '+' : ''}${f.h}h`;
+  const stats = [[hm(mins), 'in the sky'], [f.km, 'km flown'], pl.land.length ? [String(pl.land.length), pl.land.length === 1 ? 'country below' : 'countries below'] : tz ? [tz, 'time change'] : [String(f.sunsets + f.sunrises), 'sunsets & sunrises']];
+  stats.forEach(([v, k], i) => { const x = 90 + i * 310; txt(ctx, v, x, y, fit(ctx, v, 290, 64, 300), 300, 1); txt(ctx, k, x + 2, y + 46, 26, 400, .72); });
+  y += 140;
+  const sea = pl.sea.length ? `Across ${listText(pl.sea)}.` : '';
+  const over = pl.land.length ? `Over ${listText(pl.land)}. ${sea}`.trim() : (sea || f.highlight);
+  wrap(ctx, over, 90, y, W - 180, 40, 300, .92, 1.25, Math.max(1, Math.floor((1750 - y) / 50)));
+  txt(ctx, `${o.code} to ${d.code} · ${f.day}${SH.seat ? ' · seat ' + f.seat : ''}`, 90, 1800, 32, 400, .8);
+}
+const DRAW = { before: drawBefore, after: drawAfter, depart: drawDepart, ticket: drawTicket, route: drawRoute, photo: drawPhoto, landed: drawLanded };
 async function ensureAssets() {
   try { await Promise.all([document.fonts.load('200 100px Inter'), document.fonts.load('300 60px Inter'), document.fonts.load('400 40px Inter'), document.fonts.load('600 30px Inter')]); } catch (e) {}
+  if (JK.loadPlaces) { try { await JK.loadPlaces(); } catch (e) {} }
   if (!window.__land && window.topojson) { try { const t = await (await fetch('https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/land-110m.json')).json(); window.__land = topojson.feature(t, t.objects.land); } catch (e) {} }
 }
 async function paint(c = $('#card')) { if (!c) return; await ensureAssets(); const ctx = c.getContext('2d'); ctx.clearRect(0, 0, W, H); DRAW[SH.tpl](ctx); concept(ctx); }
@@ -230,12 +299,13 @@ async function recordMoving(onProgress) {
 
 // ---------- the sheet ----------
 function html() {
+  if (!SH.picked && R()) { const now = Date.now(), r = R(); SH.tpl = now < r.dep ? 'before' : now > r.dep + r.mins * 6e4 ? 'after' : 'depart'; }
   return `<h2 id="sheet-title">Share your flight</h2><p class="lead">For your story or WhatsApp status. Painted in your flight's own sky.</p>
   <div class="chips scrollx">${TPLS.map(([k, t]) => `<button type="button" class="pill" data-tpl="${k}" aria-pressed="${SH.tpl === k}">${t}</button>`).join('')}</div>
   <div class="chips scrollx styles" role="group" aria-label="Card style"><button type="button" class="pill small" data-th="" aria-pressed="${!SH.theme}">Jharokha</button>${Object.entries(AIR).map(([k, a]) => `<button type="button" class="pill small" data-th="${k}" aria-pressed="${SH.theme === k}"><i class="sw" style="background:${a.c1}"></i>${esc(a.name)}</button>`).join('')}</div>
   <div class="studio"><canvas id="card" width="${W}" height="${H}" aria-label="Story card preview"></canvas>
   <div class="studio-side">
-    <div id="photo-ctl" class="${SH.tpl === 'photo' ? '' : 'hidden'}"><label class="filebtn">Choose photo<input type="file" id="photo" accept="image/*"></label><p class="src">Move the flight slider to when you took it.</p></div>
+    <div id="photo-ctl" class="${['photo', 'after'].includes(SH.tpl) ? '' : 'hidden'}"><label class="filebtn">Choose photo<input type="file" id="photo" accept="image/*"></label><p class="src">Move the flight slider to when you took it.</p></div>
     <div id="logo-ctl" class="${SH.theme ? '' : 'hidden'}"><label class="filebtn" id="logolbl">Add the airline's logo<input type="file" id="logo" accept="image/png,image/svg+xml,image/webp"></label><label class="toggle"><input type="checkbox" id="logowhite" ${SH.logoWhite ? 'checked' : ''}> Logo in white</label><p class="src">Airline styles are a concept for partners. Use the airline's official logo file; it stays on this device.</p></div>
     <label class="src" for="cap">Caption</label>
     <input id="cap" class="capin" maxlength="60" placeholder="Write your own, or pick one" value="${esc(SH.caption)}">
@@ -257,7 +327,7 @@ async function shareOrSave(blob, name) {
 JK.SHEETS.share = { html, after: () => {
   const body = JK.body, msg = t => { $('#savemsg').textContent = t; };
   paint();
-  body.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => { SH.tpl = b.dataset.tpl; body.querySelectorAll('[data-tpl]').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#photo-ctl').classList.toggle('hidden', SH.tpl !== 'photo'); paint(); }));
+  body.querySelectorAll('[data-tpl]').forEach(b => b.addEventListener('click', () => { SH.tpl = b.dataset.tpl; body.querySelectorAll('[data-tpl]').forEach(x => x.setAttribute('aria-pressed', x === b)); SH.picked = true; $('#photo-ctl').classList.toggle('hidden', !['photo', 'after'].includes(SH.tpl)); paint(); }));
   const syncTheme = () => { body.querySelectorAll('[data-th]').forEach(x => x.setAttribute('aria-pressed', (x.dataset.th || null) === SH.theme)); $('#logo-ctl').classList.toggle('hidden', !SH.theme); if (T()) $('#logolbl').firstChild.textContent = SH.logos[SH.theme] ? `Change ${T().name} logo` : `Add the ${T().name} logo`; };
   syncTheme();
   body.querySelectorAll('[data-th]').forEach(b => b.addEventListener('click', () => { SH.theme = b.dataset.th || null; syncTheme(); paint(); }));
