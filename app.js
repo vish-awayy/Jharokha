@@ -3,24 +3,42 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const apOf = c => AIRPORTS.find(a => a.code === String(c || '').trim().toUpperCase());
 // Search airports by code, city or name; accents do not matter and bigger airports come first
-const fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-// Everyday names that the airport data files under something else
-const ALIAS = { DPS: 'bali', BOM: 'bombay', BLR: 'bangalore', MAA: 'madras', CCU: 'calcutta', COK: 'cochin', SGN: 'saigon', JTR: 'santorini', CUN: 'tulum playa del carmen', PEK: 'peking', GOI: 'goa', GOX: 'goa', IXL: 'ladakh', SXR: 'kashmir', HKT: 'phuket', USM: 'koh samui', RGN: 'rangoon', KEF: 'iceland' };
-function searchAirports(text) {
-  const q = fold(text).trim(); if (!q) return [];
-  const hits = [];
+const PLAIN = { ł: 'l', ø: 'o', đ: 'd', ð: 'd', ß: 'ss', æ: 'ae', œ: 'oe', ı: 'i', þ: 'th' };
+const fold = s => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[łøđðßæœıþ]/g, c => PLAIN[c]).replace(/['’‘`.]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\bsaint\b/g, 'st').replace(/\bfort\b/g, 'ft');
+const tight = s => s.replace(/ /g, ''); // "Hong Kong" and "Hongkong" are the same place
+const splitNames = s => String(s || '').split(';').map(fold).filter(Boolean);
+// Each hit says how well it matched: level 0 is the exact name or code, higher is looser
+function rankAirports(text) {
+  let q = fold(text).replace(/ (international )?airport$/, ''); if (!q) return [];
+  const qt = tight(q), hits = [];
   for (const a of AIRPORTS) {
-    if (!a.key) a.key = [a.code.toLowerCase(), fold(a.city), fold(a.name), ALIAS[a.code] || '', fold(country(a))];
-    const [code, city, name, alias, land] = a.key;
-    const m = code === q ? 0 : city === q || alias === q ? 1 : city.startsWith(q) || name.startsWith(q) ? 2 : (' ' + city + ' ' + name + ' ' + alias).includes(' ' + q) ? 3 : code.startsWith(q) ? 4 : city.includes(q) || name.includes(q) ? 5 : q.length > 3 && land.startsWith(q) ? 6 : 9;
-    if (m < 9) hits.push([m, -(a.size || 0), a]);
+    if (!a.key) { const city = fold(a.city), name = fold(a.name), nick = splitNames(PLACE_NAMES[a.code]), also = splitNames(a.also); a.key = { code: a.code.toLowerCase(), city, name, own: [city, name, ...nick].map(tight), nick: nick.map(tight), also: also.map(tight), words: ' ' + [city, name, ...nick, ...also].join('  '), land: fold(country(a)) }; }
+    const k = a.key, size = a.size || 0;
+    const own = k.own.includes(qt), nick = k.nick.includes(qt), code = k.code === q, also = k.also.includes(qt);
+    if (own || code || also) { hits.push({ a, level: 0, score: size + (code ? .5 : nick ? .2 : own ? 0 : -.5) }); continue; }
+    const m = k.city.startsWith(q) || k.name.startsWith(q) ? 2 : k.words.includes(' ' + q) ? 3 : k.code.startsWith(q) ? 4 : k.city.includes(q) || k.name.includes(q) ? 5 : q.length > 3 && k.land.startsWith(q) ? 6 : 9;
+    if (m < 9) hits.push({ a, level: m, score: size });
   }
-  return hits.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 6).map(h => h[2]);
+  return hits.sort((x, y) => x.level - y.level || y.score - x.score);
 }
+const searchAirports = text => rankAirports(text).slice(0, 6).map(h => h.a);
+// What typed text means: one airport, or a choice when it could be places far apart
+function settleAirport(text) {
+  const hits = rankAirports(text), top = hits[0]; if (!top) return {};
+  const same = hits.filter(h => h.level === top.level && h.score >= top.score - 1);
+  const rivals = same.filter(h => distKm(h.a, top.a) > 150);
+  if (!rivals.length && top.level < 4) return { a: top.a };
+  const seen = [];
+  for (const h of rivals.length ? same : hits) if (!seen.some(s => distKm(s, h.a) < 80)) seen.push(h.a);
+  return seen.length > 1 ? { choices: seen.slice(0, 5) } : { a: top.a };
+}
+function distKm(a, b) { const r = Math.PI / 180, x = Math.sin((b.lat - a.lat) * r / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin((b.lon - a.lon) * r / 2) ** 2; return 12742 * Math.asin(Math.sqrt(Math.min(1, x))); }
 let regionNames = null; try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { /* older browser: no country names */ }
 const country = a => { try { return a.cc && regionNames ? regionNames.of(a.cc) : ''; } catch (e) { return ''; } };
 const placeOf = a => [a.city, country(a)].filter(Boolean).join(', ');
 const acOf = id => AIRCRAFT.find(a => a.id === id) || AIRCRAFT[0];
+// Plane not known: longer routes are usually flown by two-aisle jets, shorter ones by one-aisle jets
+const likelyAc = (o, d) => distKm(o, d) > 4800 ? Object.assign({}, acOf('A359'), { name: 'Likely a two-aisle jet', guess: true }) : Object.assign({}, acOf('A320'), { name: 'Likely a one-aisle jet', guess: true });
 const sideWord = s => s === 'L' ? 'left' : 'right';
 const other = s => s === 'L' ? 'R' : 'L';
 const hm = m => { m = Math.round(m); const h = Math.floor(m / 60), r = m % 60; return h ? `${h}h ${String(r).padStart(2, '0')}m` : `${r}m`; };
@@ -59,8 +77,8 @@ const localDay = (plus = 0) => { const n = new Date(), p = x => String(x).padSta
 const tomorrow = localDay(1);
 const saved = store.get('form') || {};
 const state = { o: saved.o || 'SFO', d: saved.d || 'CDG', date: saved.date >= localDay() ? saved.date : tomorrow, // a remembered date that has passed resets
-  time: saved.time || '15:40', ac: saved.ac || 'B77W', mode: saved.mode || 'best', delay: 0, minute: 0, wind: 'unknown', fnum: saved.fnum || '', useRoute: !!saved.useRoute, flight: null, legs: null };
-$('#ac').innerHTML = AIRCRAFT.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
+  time: saved.time || '15:40', ac: saved.acSet && saved.ac || '', mode: saved.mode || 'best', delay: 0, minute: 0, wind: 'unknown', fnum: saved.fnum || '', useRoute: !!saved.useRoute, flight: null, legs: null };
+$('#ac').innerHTML = '<option value="">Not sure</option>' + AIRCRAFT.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
 $('#try').innerHTML = 'Or try a sample route: ' + EXAMPLES.slice(0, 4).map((e, i) => `<button type="button" data-ex="${i}">${esc(e.o)} to ${esc(e.d)}</button>`).join(' · ');
 function fillForm() {
   for (const k of ['o', 'd']) { const a = apOf(state[k]); $('#' + k).value = a ? a.code : ''; $('#' + k + '-city').textContent = a ? placeOf(a) : ''; }
@@ -74,7 +92,8 @@ fillForm();
 function autocomplete(k) {
   const inp = $('#' + k), box = $('#f-' + k); let list = null, idx = 0, hits = [];
   const close = () => { if (list) { list.remove(); list = null; } };
-  const choose = a => { state[k] = a.code; inp.value = a.code; $('#' + k + '-city').textContent = placeOf(a); close(); $('#err').textContent = ''; };
+  const choose = a => { if (state[k] && state[k] !== a.code) state.ac = $('#ac').value = ''; // a plane picked for another route no longer applies
+    state[k] = a.code; inp.value = a.code; $('#' + k + '-city').textContent = placeOf(a); close(); $('#err').textContent = ''; };
   const show = () => {
     close(); hits = searchAirports(inp.value);
     if (!hits.length) return; idx = 0;
@@ -91,10 +110,15 @@ function autocomplete(k) {
     if (e.key === 'Enter') { e.preventDefault(); choose(hits[idx]); }
     if (e.key === 'Escape') close();
   });
-  // Settle on what was typed: an exact code, else the best match, else say we do not know it
+  // Settle on what was typed: the one place it clearly means, else ask, else say we do not know it
   const commit = () => {
-    close(); const text = inp.value.trim(), a = apOf(text) || searchAirports(text)[0];
-    if (a) choose(a); else if (text) { state[k] = ''; $('#' + k + '-city').textContent = 'Airport not found'; } else { const p = apOf(state[k]); inp.value = p ? p.code : ''; }
+    close(); const text = inp.value.trim(), now = apOf(state[k]);
+    if (!text || (now && text === now.code)) { inp.value = now ? now.code : ''; return null; } // empty or already chosen
+    const { a, choices } = settleAirport(text);
+    if (a) { choose(a); return null; }
+    if (state[k]) state.ac = $('#ac').value = '';
+    state[k] = ''; $('#' + k + '-city').textContent = choices ? 'Which one?' : 'Airport not found';
+    return { text, choices, choose };
   };
   inp.addEventListener('blur', () => setTimeout(commit, 120));
   return commit;
@@ -106,7 +130,7 @@ $('#fdate').addEventListener('change', e => state.date = e.target.value || tomor
 $('#fnum').addEventListener('input', e => { state.fnum = e.target.value.toUpperCase(); $('#err').textContent = ''; });
 $('#toggle-route').addEventListener('click', () => { state.useRoute = !state.useRoute; $('#err').textContent = ''; $('#legs').innerHTML = ''; fillForm(); });
 $('#time').addEventListener('change', e => state.time = e.target.value || '12:00');
-$('#ac').addEventListener('change', e => state.ac = e.target.value);
+$('#ac').addEventListener('change', e => { const v = e.target.value; commitAirports.forEach(f => f()); state.ac = e.target.value = v; }); // settle the route first, so it cannot clear this choice
 document.querySelectorAll('#modes [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
 // On the home screen the choice only prepares the search; on a result it re-picks the seat
 document.querySelectorAll('#want [data-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; document.querySelectorAll('#want [data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b)); store.set('form', Object.assign(store.get('form') || {}, { mode: state.mode })); }));
@@ -135,7 +159,7 @@ function compute(delay) {
   } else {
     o = apOf(state.o); d = apOf(state.d);
     if (!o || !d || o === d) return null;
-    ac = acOf(state.ac); mins = estDuration(o, d);
+    ac = state.ac ? acOf(state.ac) : likelyAc(o, d); mins = estDuration(o, d);
     dep = localToUtc(state.date, state.time, o.tz) + delay * 6e4;
   }
   const pts = simulate(o, d, dep, mins, ac), a = analyse(pts), ev = events(pts);
@@ -164,7 +188,7 @@ function useLeg(leg, number) {
   const depR = leg.depRevisedUtc ? Date.parse(leg.depRevisedUtc) : NaN, arrR = leg.arrRevisedUtc ? Date.parse(leg.arrRevisedUtc) : NaN;
   const dep = isNaN(depR) ? depS : depR, arr = isNaN(arrR) ? arrS : arrR;
   if (isNaN(dep) || isNaN(arr) || arr <= dep) { $('#err').textContent = 'The schedule for this flight is incomplete. Try entering the route instead.'; return false; }
-  state.leg = leg; state.flight = { o, d, ac: acFromModel(leg.aircraft), mins: Math.round((arr - dep) / 6e4), dep, number: leg.number || number, airline: leg.airline, late: isNaN(depR) ? 0 : Math.round((depR - depS) / 6e4), aircraftKnown: !!leg.aircraft };
+  state.leg = leg; state.flight = { o, d, ac: leg.aircraft ? acFromModel(leg.aircraft) : likelyAc(o, d), mins: Math.round((arr - dep) / 6e4), dep, number: leg.number || number, airline: leg.airline, late: isNaN(depR) ? 0 : Math.round((depR - depS) / 6e4), aircraftKnown: !!leg.aircraft };
   return true;
 }
 // Which airport's clock to use for a moment: the nearer end of the flight
@@ -183,9 +207,9 @@ function pick(mode, a, ac, ev, o, d, mins) {
     s = a.shadeSide === 'either' ? 'L' : a.shadeSide;
     const ds = s === 'L' ? a.directL : a.directR, dn = s === 'L' ? a.directR : a.directL;
     if (a.day === 0) why = 'Dark the whole way. Either side works.';
-    else if (a.shadeSide === 'either') why = 'The sun splits evenly. Either side works.';
+    else if (a.shadeSide === 'either') why = a.directL + a.directR ? `Similar sun on both sides: ${hm(a.directL)} left, ${hm(a.directR)} right. Either side works.` : 'Very little direct sun on either side. Either works.';
     else if (dn > ds * 1.25 + 5) why = `${hm(dn)} of direct sun on the other side. ${ds ? hm(ds) : 'None'} on yours.`;
-    else why = 'Both sides see sun, but yours gets the gentler kind.';
+    else why = ds > dn + 5 ? `Your side gets longer sun (${hm(ds)}, not ${hm(dn)}), but it is weaker overall.` : ds + dn ? `Close call for direct sun: ${hm(ds)} on your side, ${hm(dn)} on the other.` : 'Very little direct sun on either side. Yours gets a touch less.';
   };
   if (mode === 'best') {
     const sideEv = ev.find(e => evSide(e));
@@ -212,6 +236,13 @@ function offerRoute() {
   $('#legs').innerHTML = '<button type="button" class="pill" id="useroute">Enter the route instead</button>';
   $('#legs').onclick = e => { if (!e.target.closest('#useroute')) return; state.useRoute = true; $('#err').textContent = ''; $('#legs').innerHTML = ''; fillForm(); $('#o').focus(); };
 }
+// Never guess between places far apart: show them and let the traveller pick
+function askAirport({ text, choices, choose }) {
+  if (!choices) { $('#err').textContent = `We could not find "${text}". Try the nearest big city or the airport code.`; return; }
+  $('#err').textContent = `Which "${text}" do you mean?`;
+  $('#legs').innerHTML = choices.map((a, i) => `<button type="button" class="pill" data-ap="${i}">${esc(placeOf(a))} (${a.code})</button>`).join(' ');
+  $('#legs').onclick = e => { const b = e.target.closest('[data-ap]'); if (b) { choose(choices[+b.dataset.ap]); submit(); } };
+}
 async function submit() {
   $('#err').textContent = ''; $('#legs').innerHTML = '';
   if (!state.useRoute) {
@@ -229,14 +260,17 @@ async function submit() {
       return;
     }
     if (!useLeg(data.legs[0], num)) return;
-  } else { commitAirports.forEach(f => f()); state.flight = null; }
+  } else {
+    state.flight = null;
+    const open = commitAirports.map(f => f()).find(Boolean); if (open) { askAirport(open); return; }
+  }
   submit2();
 }
 function submit2() {
   const r = compute(0);
   if (!r) { $('#err').textContent = 'Choose two different airports from the list.'; return; }
   state.delay = 0; run = r; base = r; state.minute = startMinute(r);
-  store.set('form', { o: state.o, d: state.d, date: state.date, time: state.time, ac: state.ac, mode: state.mode, fnum: state.fnum, useRoute: state.useRoute });
+  store.set('form', { o: state.o, d: state.d, date: state.date, time: state.time, ac: state.ac, acSet: !!state.ac, mode: state.mode, fnum: state.fnum, useRoute: state.useRoute });
   if (state.flight && !state.useRoute) addRecent({ fnum: state.fnum, date: state.date, label: `${state.flight.number} · ${state.flight.o.code} to ${state.flight.d.code}`, leg: state.leg });
   state.wind = 'unknown'; state.windAuto = null;
   stopIdle(); $('#s-search').classList.add('hidden'); $('#s-result').classList.remove('hidden'); window.scrollTo(0, 0);
@@ -246,7 +280,7 @@ function submit2() {
 // Links to a flight, so it can be shared, embedded or opened from a booking email
 function flightPath() {
   if (state.flight && !state.useRoute) return `/?flight=${encodeURIComponent(state.fnum)}&date=${state.date}`;
-  return `/?from=${state.o}&to=${state.d}&date=${state.date}&time=${encodeURIComponent(state.time)}&ac=${state.ac}`;
+  return `/?from=${state.o}&to=${state.d}&date=${state.date}&time=${encodeURIComponent(state.time)}${state.ac ? '&ac=' + state.ac : ''}`;
 }
 function flightUrl() { return location.origin + flightPath(); }
 // Recent flight searches, kept only in this browser
@@ -284,7 +318,7 @@ function renderResult() {
   const letters = ac.layout.replace(/ /g, ''), L = p.s === 'L' ? letters[0] : letters[letters.length - 1];
   $('#side').innerHTML = ac.highWing ? `${cap(sideWord(p.s))} window, behind the propellers.<span class="backup" style="display:block">Backup: any ${L} seat behind row ${ac.wing[1]}.</span>` : `${cap(sideWord(p.s))} window, ahead of the wing.<span class="backup" style="display:block">Backup: any ${L} seat outside rows ${ac.wing[0]} to ${ac.wing[1]}.</span>`;
   $('#why').textContent = p.why + (p.note ? ' ' + p.note : '');
-  $('#chiprow').innerHTML = (p.warn ? '<button type="button" class="chip2" id="warnchip">More sun on this side. Switch to Shade</button>' : '') + (f && !f.aircraftKnown ? '<span class="chip2" style="cursor:default">Aircraft not confirmed yet</span>' : '');
+  $('#chiprow').innerHTML = (p.warn ? '<button type="button" class="chip2" id="warnchip">More sun on this side. Switch to Shade</button>' : '') + (run.ac.guess ? '<span class="chip2" style="cursor:default">Plane not confirmed. Check the row on your seat map</span>' : '');
   const w = $('#warnchip'); if (w) w.addEventListener('click', () => setMode('shade'));
   fillForm(); renderTiles(); renderNow();
   if (EMBED) { let c = $('#embedcta'); if (!c) { c = document.createElement('a'); c.id = 'embedcta'; c.target = '_blank'; c.rel = 'noopener'; c.className = 'go'; $('#why').after(c); } c.href = flightUrl(); c.textContent = 'See your full flight story'; if (window.JK_AIRLINES && JK_AIRLINES[new URLSearchParams(location.search).get('airline')]) { let s = $('#embedshare'); if (!s) { s = document.createElement('button'); s.type = 'button'; s.id = 'embedshare'; s.className = 'go'; s.textContent = 'Share your flight story'; s.addEventListener('click', () => openSheet('share')); c.before(s); } c.className = 'ghostbtn linkbtn'; } }
@@ -518,7 +552,7 @@ function whenReady(f) { if (document.readyState === 'loading') document.addEvent
   const q = new URLSearchParams(location.search), f = (q.get('flight') || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), dt = q.get('date');
   const okDate = /^\d{4}-\d{2}-\d{2}$/.test(dt || '') && !isNaN(Date.parse(dt + 'T12:00:00Z'));
   if (f && okDate) { Object.assign(state, { fnum: f, date: dt, useRoute: false }); fillForm(); whenReady(submit); }
-  else if (apOf(q.get('from')) && apOf(q.get('to')) && okDate) { Object.assign(state, { o: q.get('from').toUpperCase(), d: q.get('to').toUpperCase(), date: dt, time: /^\d\d:\d\d$/.test(q.get('time') || '') ? q.get('time') : state.time, ac: AIRCRAFT.some(x => x.id === q.get('ac')) ? q.get('ac') : state.ac, useRoute: true }); fillForm(); whenReady(submit); }
+  else if (apOf(q.get('from')) && apOf(q.get('to')) && okDate) { Object.assign(state, { o: q.get('from').toUpperCase(), d: q.get('to').toUpperCase(), date: dt, time: /^\d\d:\d\d$/.test(q.get('time') || '') ? q.get('time') : state.time, ac: AIRCRAFT.some(x => x.id === q.get('ac')) ? q.get('ac') : '', useRoute: true }); fillForm(); whenReady(submit); }
 }
 if (!window.JK_API_BASE && 'serviceWorker' in navigator && location.protocol === 'https:') window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }

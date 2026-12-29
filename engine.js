@@ -98,11 +98,14 @@ function analyse(all) {
   const dark = pts.filter(p => p.el < -12 && Math.abs(p.lat) > 55);
   const northSide = s => dark.filter(p => { const rn = Math.sin(norm(0 - p.hdg) * R); return s === 'L' ? rn < -0.3 : rn > 0.3; }).length;
   const day = pts.filter(p => p.up).length, night = pts.length - day;
+  // Total glare decides the shade side. When that is close (within 15%), minutes of direct sun decide
+  const gap = Math.abs(L - Rt) / Math.max(1, L + Rt), dGap = Math.abs(directL - directR);
+  const shadeSide = gap < 0.15 && dGap > 15 ? (directL < directR ? 'L' : 'R') : gap < 0.05 ? 'either' : (L < Rt ? 'L' : 'R');
   return {
     L, R: Rt, directL, directR, lowL, lowR, climb: phaseSun('climb'), descent: phaseSun('descent'),
     goldL: gold('L'), goldR: gold('R'), gloryL: glory('L'), gloryR: glory('R'),
     auroraMins: dark.length, auroraL: northSide('L'), auroraR: northSide('R'), day, night,
-    shadeSide: Math.abs(L - Rt) < 0.05 * Math.max(1, L + Rt) ? 'either' : (L < Rt ? 'L' : 'R'),
+    shadeSide,
   };
 }
 

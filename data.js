@@ -84,6 +84,21 @@ const AIRCRAFT = [
   { id: 'ATR7', name: 'Turboprop (high wing)', layout: 'AC DF', rows: 18, wing: [3, 7], highWing: true },
 ];
 
+// Everyday, local and older names that the airport data files under something else
+const PLACE_NAMES = {
+  // Europe
+  TIA: 'tirane;tirana', VIE: 'wien', BRU: 'bruxelles;brussel;brussels', CRL: 'bruxelles;brussel;brussels', PRG: 'praha', CPH: 'kobenhavn', MUC: 'munchen;muenchen', CGN: 'koln;koeln;cologne', NUE: 'nurnberg', ZRH: 'zurich;zuerich',
+  HAJ: 'hanover', ATH: 'athina;Αθήνα', SKG: 'saloniki', HER: 'crete;kriti;iraklion', CHQ: 'crete;kriti;hania', JTR: 'santorini;thira', KEF: 'iceland;reykjavik', FCO: 'roma', CIA: 'roma', MXP: 'milano', LIN: 'milano', BGY: 'milano', VCE: 'venezia', FLR: 'firenze;florence', NAP: 'napoli;naples', TRN: 'torino', GOA: 'genova', PMO: 'sicily', CTA: 'sicily',
+  NCE: 'monaco;monte carlo;cote d azur', PRN: 'prishtina;pristina', TOS: 'tromso', WAW: 'warszawa', LCJ: 'lodz', LIS: 'lisboa', OTP: 'bucuresti;bucharest', RMO: 'chisinau;kishinev', KIV: 'chisinau;kishinev', SVO: 'moskva;moscow', DME: 'moskva;moscow', VKO: 'moskva;moscow', LED: 'st petersburg;sankt peterburg', BEG: 'beograd', SVQ: 'sevilla;seville', PMI: 'mallorca;majorca;palma', AGP: 'costa del sol', TFS: 'tenerife;canary islands', LPA: 'gran canaria;canary islands', GOT: 'goteborg;gothenburg', GVA: 'geneve;genf;geneva', BSL: 'basle;basel', ADB: 'izmir', SAW: 'istanbul', DLM: 'marmaris;fethiye', BJV: 'bodrum',
+  // Americas
+  JFK: 'nyc;ny;new york;new york city', LGA: 'nyc;ny;new york;new york city', EWR: 'nyc;new york;new york city', LAX: 'la', SFO: 'sf;san fran;frisco', SJC: 'silicon valley', ORD: 'ohare;chi', FLL: 'ft lauderdale', DCA: 'dc;washington dc;washington', IAD: 'dc;washington dc;washington', PHL: 'philly', LAS: 'vegas;las vegas', MSY: 'nola', HNL: 'hawaii;oahu;waikiki', OGG: 'hawaii;maui', KOA: 'hawaii;big island', LIH: 'hawaii;kauai', STL: 'st louis', MSP: 'twin cities;st paul', SLC: 'salt lake', MCO: 'disney world', DFW: 'ft worth', RDU: 'raleigh;durham', ANC: 'alaska',
+  YYZ: 'gta', YUL: 'montreal', YQB: 'quebec city', MEX: 'cdmx;ciudad de mexico;mexico df', CUN: 'tulum;playa del carmen;riviera maya', SJD: 'cabo;los cabos', GIG: 'rio', SDU: 'rio', GRU: 'sampa;sao paulo', CGH: 'sampa;sao paulo', EZE: 'buenos aires', PUJ: 'dominican republic', CUZ: 'machu picchu;cusco;cuzco',
+  // Asia, Middle East, Africa, Pacific
+  DEL: 'delhi;new delhi', BOM: 'bombay', BLR: 'bangalore;bengaluru', MAA: 'madras', CCU: 'calcutta', COK: 'cochin;kochi', TRV: 'trivandrum;thiruvananthapuram', VNS: 'banaras;benares;kashi', IXE: 'mangalore;mangaluru', VTZ: 'vizag', GOI: 'goa', GOX: 'goa', IXL: 'ladakh;leh', SXR: 'kashmir', PBH: 'thimphu;bhutan', KTM: 'nepal', CMB: 'sri lanka', MLE: 'maldives',
+  HKG: 'hongkong', PEK: 'peking', PKX: 'peking', CAN: 'canton', XIY: 'xian', MFM: 'macao', TPE: 'taiwan', KIX: 'kyoto;osaka', ITM: 'kyoto;osaka', OKA: 'okinawa', CTS: 'hokkaido', KUL: 'kl;kuala lumpur', SIN: 'spore', DPS: 'bali', CGK: 'jakarta', LPQ: 'luang prabang', UBN: 'ulan bator;ulaanbaatar', KLO: 'boracay', MPH: 'boracay', DAD: 'danang;hoi an', SGN: 'saigon;hcmc;ho chi minh', HKT: 'phuket', USM: 'koh samui;ko samui', RGN: 'rangoon', BKK: 'krung thep', PNH: 'cambodia', REP: 'angkor wat', SAI: 'angkor wat;siem reap',
+  AMM: 'amman', ICN: '서울', GMP: '서울', NGO: 'nagoya', CGP: 'chittagong', NAV: 'cappadocia', ASR: 'cappadocia', JED: 'mecca;makkah', MED: 'madinah', DXB: 'uae', TLV: 'jerusalem', CAI: 'pyramids;القاهرة', CMN: 'casa', RAK: 'marrakesh;marrakech', ZNZ: 'zanzibar', JRO: 'kilimanjaro', JNB: 'joburg;jozi', CPT: 'kaapstad', NBO: 'kenya', MRU: 'mauritius', SEZ: 'seychelles', NAN: 'fiji', PPT: 'tahiti',
+};
+
 // Traveller-reported views, only where a source says so.
 const NOTES = [
   { ap: 'LHR', when: 'arr', rw: '27', side: 'R', text: 'Right side: central London, the Thames and the London Eye on the final minutes.', src: 'https://www.theflightclub.it/en/2026/11/airports-with-a-view-which-side-of-the-plane-should-you-sit-on-to-enjoy-the-view-during-landing/' },
