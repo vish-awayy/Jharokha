@@ -1,4 +1,4 @@
-// GET /api/flight?number=AI173&date=2026-12-12
+// GET /api/flight?number=BA286&date=2026-12-12
 // Looks up a flight on AeroDataBox (RapidAPI) and returns a small, clean shape.
 // The key lives only in the AERODATABOX_KEY environment variable on Vercel.
 
@@ -55,9 +55,10 @@ async function handler(req, res) {
   if (origin && APP_ORIGINS.includes(origin)) { res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin'); res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS'); }
   if (req.method === 'OPTIONS') return res.status(204).end();
   const q = req.query || {};
-  const number = String(q.number || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // Tickets often print BA0286; the service wants BA286
+  const number = String(q.number || '').toUpperCase().replace(/[^A-Z0-9]/g, '').replace(/^([A-Z]\d|\d[A-Z]|[A-Z]{2,3})0+(?=\d)/, '$1');
   const date = String(q.date || '');
-  if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number)) return res.status(400).json({ error: 'That does not look like a flight number. Try something like AI173 or BA 286.' });
+  if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(number)) return res.status(400).json({ error: 'That does not look like a flight number. Try something like BA 286 or AI 101.' });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date + 'T12:00:00Z'))) return res.status(400).json({ error: 'Pick a valid date.' });
   const key = process.env.AERODATABOX_KEY;
   if (!key) return res.status(500).json({ error: 'Flight lookup is not set up yet (missing AERODATABOX_KEY on the server).' });
@@ -65,7 +66,7 @@ async function handler(req, res) {
   const url = `https://${HOST}/flights/number/${encodeURIComponent(number)}/${date}?withAircraftImage=false&withLocation=false`;
   try {
     const r = await fetch(url, { headers: { 'X-RapidAPI-Key': key, 'X-RapidAPI-Host': HOST } });
-    if (r.status === 204 || r.status === 404) return res.status(404).json({ error: `We could not find ${number} on ${date}. Check the number and the local departure date.` });
+    if (r.status === 204 || r.status === 404) return res.status(404).json({ error: `We could not find ${number} on ${date}. It may not fly that day, or it may be missing from our flight data. Check the number and the departure date.` });
     if (r.status === 429) return res.status(429).json({ error: 'Too many lookups right now. Try again in a minute.' });
     if (!r.ok) return res.status(502).json({ error: 'The flight data service did not answer. Try again shortly.' });
     const all = normalise(await r.json());

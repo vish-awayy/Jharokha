@@ -2,6 +2,24 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const apOf = c => AIRPORTS.find(a => a.code === String(c || '').trim().toUpperCase());
+// Search airports by code, city or name; accents do not matter and bigger airports come first
+const fold = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+// Everyday names that the airport data files under something else
+const ALIAS = { DPS: 'bali', BOM: 'bombay', BLR: 'bangalore', MAA: 'madras', CCU: 'calcutta', COK: 'cochin', SGN: 'saigon', JTR: 'santorini', CUN: 'tulum playa del carmen', PEK: 'peking', GOI: 'goa', GOX: 'goa', IXL: 'ladakh', SXR: 'kashmir', HKT: 'phuket', USM: 'koh samui', RGN: 'rangoon', KEF: 'iceland' };
+function searchAirports(text) {
+  const q = fold(text).trim(); if (!q) return [];
+  const hits = [];
+  for (const a of AIRPORTS) {
+    if (!a.key) a.key = [a.code.toLowerCase(), fold(a.city), fold(a.name), ALIAS[a.code] || '', fold(country(a))];
+    const [code, city, name, alias, land] = a.key;
+    const m = code === q ? 0 : city === q || alias === q ? 1 : city.startsWith(q) || name.startsWith(q) ? 2 : (' ' + city + ' ' + name + ' ' + alias).includes(' ' + q) ? 3 : code.startsWith(q) ? 4 : city.includes(q) || name.includes(q) ? 5 : q.length > 3 && land.startsWith(q) ? 6 : 9;
+    if (m < 9) hits.push([m, -(a.size || 0), a]);
+  }
+  return hits.sort((x, y) => x[0] - y[0] || x[1] - y[1]).slice(0, 6).map(h => h[2]);
+}
+let regionNames = null; try { regionNames = new Intl.DisplayNames(['en'], { type: 'region' }); } catch (e) { /* older browser: no country names */ }
+const country = a => { try { return a.cc && regionNames ? regionNames.of(a.cc) : ''; } catch (e) { return ''; } };
+const placeOf = a => [a.city, country(a)].filter(Boolean).join(', ');
 const acOf = id => AIRCRAFT.find(a => a.id === id) || AIRCRAFT[0];
 const sideWord = s => s === 'L' ? 'left' : 'right';
 const other = s => s === 'L' ? 'R' : 'L';
@@ -42,7 +60,7 @@ const state = { o: saved.o || 'SFO', d: saved.d || 'CDG', date: saved.date || to
 $('#ac').innerHTML = AIRCRAFT.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
 $('#try').innerHTML = 'Or try a sample route: ' + EXAMPLES.slice(0, 4).map((e, i) => `<button type="button" data-ex="${i}">${esc(e.o)} to ${esc(e.d)}</button>`).join(' · ');
 function fillForm() {
-  for (const k of ['o', 'd']) { const a = apOf(state[k]); $('#' + k).value = a ? a.code : ''; $('#' + k + '-city').textContent = a ? a.city : ''; }
+  for (const k of ['o', 'd']) { const a = apOf(state[k]); $('#' + k).value = a ? a.code : ''; $('#' + k + '-city').textContent = a ? placeOf(a) : ''; }
   $('#date').value = state.date; $('#fdate').value = state.date; $('#time').value = state.time; $('#ac').value = state.ac; $('#fnum').value = state.fnum;
   $('#fn-fields').classList.toggle('hidden', state.useRoute); $('#route-fields').classList.toggle('hidden', !state.useRoute);
   $('#toggle-route').textContent = state.useRoute ? 'Use a flight number instead' : 'No flight number? Enter the route';
@@ -53,13 +71,12 @@ fillForm();
 function autocomplete(k) {
   const inp = $('#' + k), box = $('#f-' + k); let list = null, idx = 0, hits = [];
   const close = () => { if (list) { list.remove(); list = null; } };
-  const choose = a => { state[k] = a.code; inp.value = a.code; $('#' + k + '-city').textContent = a.city; close(); $('#err').textContent = ''; };
+  const choose = a => { state[k] = a.code; inp.value = a.code; $('#' + k + '-city').textContent = placeOf(a); close(); $('#err').textContent = ''; };
   const show = () => {
-    const q = inp.value.trim().toLowerCase(); close(); if (!q) return;
-    hits = AIRPORTS.filter(a => a.code.toLowerCase().startsWith(q) || a.city.toLowerCase().includes(q) || a.name.toLowerCase().includes(q)).slice(0, 6);
+    close(); hits = searchAirports(inp.value);
     if (!hits.length) return; idx = 0;
     list = document.createElement('div'); list.className = 'sugg'; list.setAttribute('role', 'listbox');
-    list.innerHTML = hits.map((a, i) => `<button type="button" role="option" data-i="${i}" class="${i === 0 ? 'on' : ''}"><b>${a.code}</b><span>${esc(a.name)}</span></button>`).join('');
+    list.innerHTML = hits.map((a, i) => `<button type="button" role="option" data-i="${i}" class="${i === 0 ? 'on' : ''}"><b>${a.code}</b><span>${esc(a.name)}<small>${esc(placeOf(a))}</small></span></button>`).join('');
     list.addEventListener('mousedown', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); choose(hits[+b.dataset.i]); } });
     box.appendChild(list);
   };
@@ -71,10 +88,16 @@ function autocomplete(k) {
     if (e.key === 'Enter') { e.preventDefault(); choose(hits[idx]); }
     if (e.key === 'Escape') close();
   });
-  inp.addEventListener('blur', () => { setTimeout(close, 120); const a = apOf(inp.value); if (a) choose(a); else { const p = apOf(state[k]); inp.value = p ? p.code : ''; } });
+  // Settle on what was typed: an exact code, else the best match, else say we do not know it
+  const commit = () => {
+    close(); const text = inp.value.trim(), a = apOf(text) || searchAirports(text)[0];
+    if (a) choose(a); else if (text) { state[k] = ''; $('#' + k + '-city').textContent = 'Airport not found'; } else { const p = apOf(state[k]); inp.value = p ? p.code : ''; }
+  };
+  inp.addEventListener('blur', () => setTimeout(commit, 120));
+  return commit;
 }
-autocomplete('o'); autocomplete('d');
-$('#swap').addEventListener('click', () => { [state.o, state.d] = [state.d, state.o]; fillForm(); });
+const commitAirports = [autocomplete('o'), autocomplete('d')];
+$('#swap').addEventListener('click', () => { commitAirports.forEach(f => f()); [state.o, state.d] = [state.d, state.o]; fillForm(); });
 $('#date').addEventListener('change', e => state.date = e.target.value || tomorrow);
 $('#fdate').addEventListener('change', e => state.date = e.target.value || tomorrow);
 $('#fnum').addEventListener('input', e => { state.fnum = e.target.value.toUpperCase(); $('#err').textContent = ''; });
@@ -131,7 +154,7 @@ function acFromModel(m) {
 }
 function useLeg(leg, number) {
   const o = apFromApi(leg.from), d = apFromApi(leg.to);
-  if (!o || !d) { const miss = [!o && (leg.from.iata || leg.from.icao), !d && (leg.to.iata || leg.to.icao)].filter(Boolean).join(' and '); $('#err').textContent = `We can't place ${miss} on the map yet. Try entering the route instead.`; return false; }
+  if (!o || !d) { const miss = [!o && (leg.from.iata || leg.from.icao), !d && (leg.to.iata || leg.to.icao)].filter(Boolean).join(' and '); $('#err').textContent = `We can't place ${miss} on the map yet. Try entering the route instead.`; offerRoute(); return false; }
   const depS = Date.parse(leg.depUtc), arrS = Date.parse(leg.arrUtc);
   const depR = leg.depRevisedUtc ? Date.parse(leg.depRevisedUtc) : NaN, arrR = leg.arrRevisedUtc ? Date.parse(leg.arrRevisedUtc) : NaN;
   const dep = isNaN(depR) ? depS : depR, arr = isNaN(arrR) ? arrS : arrR;
@@ -179,16 +202,21 @@ function pick(mode, a, ac, ev, o, d, mins) {
 }
 
 // ---------------- result screen ----------------
+// When a lookup fails, offer the way that always works
+function offerRoute() {
+  $('#legs').innerHTML = '<button type="button" class="pill" id="useroute">Enter the route instead</button>';
+  $('#legs').onclick = e => { if (!e.target.closest('#useroute')) return; state.useRoute = true; $('#err').textContent = ''; $('#legs').innerHTML = ''; fillForm(); $('#o').focus(); };
+}
 async function submit() {
   $('#err').textContent = ''; $('#legs').innerHTML = '';
   if (!state.useRoute) {
     const num = ($('#fnum').value || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     state.date = $('#fdate').value || tomorrow;
-    if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(num)) { $('#err').textContent = 'Type a flight number like AI 173 or BA 286.'; return; }
+    if (!/^[A-Z0-9]{2,3}\d{1,4}[A-Z]?$/.test(num)) { $('#err').textContent = 'Type a flight number like BA 286 or AI 101.'; return; }
     state.fnum = num; const btn = $('#go'); btn.disabled = true; btn.textContent = 'Looking up your flight';
     let data = null;
     try { const r = await fetch(`${window.JK_API_BASE || ''}/api/flight?number=${encodeURIComponent(num)}&date=${state.date}`); data = await r.json(); if (!r.ok) throw new Error(data && data.error); }
-    catch (e) { $('#err').textContent = (e && e.message) || 'Could not look up that flight. Try again, or enter the route instead.'; btn.disabled = false; btn.textContent = 'Find my seat'; return; }
+    catch (e) { $('#err').textContent = (e && e.message) || 'Could not look up that flight.'; offerRoute(); btn.disabled = false; btn.textContent = 'Find my seat'; return; }
     btn.disabled = false; btn.textContent = 'Find my seat';
     if (data.legs.length > 1) {
       $('#legs').innerHTML = '<span class="try">This flight has more than one leg. Pick yours:</span> ' + data.legs.map((l, i) => `<button type="button" class="pill" data-leg="${i}">${esc(l.from.iata || l.from.icao)} to ${esc(l.to.iata || l.to.icao)}${l.depLocal ? ' · ' + esc(new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(l.depLocal.slice(0, 10) + 'T12:00Z')) + ', ' + l.depLocal.slice(11, 16)) : ''}</button>`).join('');
@@ -196,7 +224,7 @@ async function submit() {
       return;
     }
     if (!useLeg(data.legs[0], num)) return;
-  } else state.flight = null;
+  } else { commitAirports.forEach(f => f()); state.flight = null; }
   submit2();
 }
 function submit2() {

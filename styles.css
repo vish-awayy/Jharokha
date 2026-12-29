@@ -41,6 +41,7 @@ input[type=date]::-webkit-calendar-picker-indicator,input[type=time]::-webkit-ca
 .sugg{position:absolute;left:8px;right:8px;top:calc(100% + 6px);z-index:20;padding:6px;border-radius:18px;background:rgba(14,22,48,.86);backdrop-filter:blur(20px);border:1px solid var(--edge);max-height:320px;overflow:auto}
 .sugg button{display:flex;gap:12px;width:100%;text-align:left;padding:10px 12px;border:0;background:transparent;border-radius:12px;cursor:pointer}
 .sugg button:hover,.sugg button.on{background:rgba(255,255,255,.1)}
+.sugg small{display:block;font-size:12px;opacity:.75}
 .sugg b{font-weight:600;width:42px;flex:none}.sugg span{color:var(--soft);font-size:15px}
 .modes{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 0}
 .pill{min-height:42px;padding:0 18px;border-radius:999px;border:1px solid var(--edge);background:transparent;cursor:pointer;color:var(--soft);transition:all .2s}
@@ -280,3 +281,6 @@ html.embed #embedcta.ghostbtn{height:44px;padding:0 16px;font-size:15px}
 html.cardonly body{overflow:hidden;margin:0}
 html.cardonly body>*:not(#cardonly){display:none!important}
 html.cardonly #cardonly{display:block;width:100vw;height:100vh;object-fit:contain}
+/* Airport suggestions: wide enough to read on a phone */
+.sugg span{min-width:0;overflow-wrap:anywhere}
+@media(max-width:600px){.sugg{width:min(78vw,340px);background:rgba(14,22,48,.96)}#f-o .sugg{right:auto}#f-d .sugg{left:auto}}

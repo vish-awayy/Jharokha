@@ -31,6 +31,7 @@ function badges() {
   // Cities the route passes near (from our airport list), in route order
   const near = [];
   for (const ap of AIRPORTS) {
+    if (ap.extra) continue; // only well-known cities, not every small airfield
     if (ap.code === o.code || ap.code === d.code || near.some(n => n.city === ap.city)) continue;
     if (kmOf(gcDist(ap, o)) < 400 || kmOf(gcDist(ap, d)) < 400) continue;
     let best = 1e9, at = 0; for (let k = 0; k < pts.length; k += 6) { const km = kmOf(gcDist(ap, pts[k])); if (km < best) { best = km; at = k; } }
