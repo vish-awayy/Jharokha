@@ -54,9 +54,12 @@ function setSky(el, sideSign, gx) {
 document.documentElement.style.background = '#0d1838';
 
 // ---------------- search screen ----------------
-const tomorrow = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+// Dates on the visitor's own calendar, not UTC
+const localDay = (plus = 0) => { const n = new Date(), p = x => String(x).padStart(2, '0'); const t = new Date(n.getFullYear(), n.getMonth(), n.getDate() + plus); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
+const tomorrow = localDay(1);
 const saved = store.get('form') || {};
-const state = { o: saved.o || 'SFO', d: saved.d || 'CDG', date: saved.date || tomorrow, time: saved.time || '15:40', ac: saved.ac || 'B77W', mode: saved.mode || 'best', delay: 0, minute: 0, wind: 'unknown', fnum: saved.fnum || '', useRoute: !!saved.useRoute, flight: null, legs: null };
+const state = { o: saved.o || 'SFO', d: saved.d || 'CDG', date: saved.date >= localDay() ? saved.date : tomorrow, // a remembered date that has passed resets
+  time: saved.time || '15:40', ac: saved.ac || 'B77W', mode: saved.mode || 'best', delay: 0, minute: 0, wind: 'unknown', fnum: saved.fnum || '', useRoute: !!saved.useRoute, flight: null, legs: null };
 $('#ac').innerHTML = AIRCRAFT.map(a => `<option value="${a.id}">${esc(a.name)}</option>`).join('');
 $('#try').innerHTML = 'Or try a sample route: ' + EXAMPLES.slice(0, 4).map((e, i) => `<button type="button" data-ex="${i}">${esc(e.o)} to ${esc(e.d)}</button>`).join(' · ');
 function fillForm() {

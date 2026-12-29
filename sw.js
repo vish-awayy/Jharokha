@@ -1,6 +1,6 @@
 // Offline support: keep the app shell and map data so Jharokha opens on a plane.
 // Flight lookups (/api) and the wind forecast always go to the network.
-const VERSION = 'jharokha-v12';
+const VERSION = 'jharokha-v13';
 const SHELL = ['/', '/index.html', '/flight-story.html', '/styles.css', '/engine.js', '/data.js', '/airports.js', '/app.js', '/studio.js', '/extras.js', '/story.js', '/airlines.js', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'];
 const CDN = [
   'https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js',
