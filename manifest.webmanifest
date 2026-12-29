@@ -1,7 +1,7 @@
 {
   "name": "Jharokha",
   "short_name": "Jharokha",
-  "description": "Turn your flight into a story: the window seat with the best view, when to look out, and a card to share.",
+  "description": "Know where to sit before you fly: your window seat, the reason, and when to look out.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

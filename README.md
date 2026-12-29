@@ -1,6 +1,6 @@
 # Jharokha
 
-Jharokha turns your flight into a story. Type a flight number and it tells you which window seat has the best view, when to look out, and gives you a story card to share.
+Know where to sit before you fly. Type a flight number and Jharokha picks your window seat, tells you why and when to look out, and offers a story card to share.
 
 A *jharokha* is the carved window of Rajasthani and Mughal buildings, made to watch the world outside while staying in the shade.
 

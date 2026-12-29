@@ -20,6 +20,6 @@ These rules come from the owner (Vishesh) and override convenience. Follow them 
 
 ## Product and design
 
-- Pitch: "Jharokha turns your flight into a story." The sun maths is the engine, not the headline.
+- Pitch: "Know where to sit before you fly." Lead with the seat answer; the story card comes after it. The sun maths is the engine, not the headline.
 - Look: the "living sky" design. Full-bleed sky gradient, white text, frosted glass, Inter. Keep it modern, clean and uncluttered; no dense dashboards.
 - Never promise a view: weather, runways and delays are probabilities.

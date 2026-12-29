@@ -4,6 +4,7 @@ const { $, esc, hm, when, sideWord } = JK;
 const W = 1080, H = 1920;
 const AIR = window.JK_AIRLINES || {}, Q = new URLSearchParams(location.search);
 const SH = { tpl: 'depart', photo: null, seat: false, caption: '', badges: true, theme: AIR[Q.get('airline')] ? Q.get('airline') : null, logos: {}, logoWhite: true };
+const SHOWAIR = !!SH.theme; // airline styles are a partner concept: only on ?airline= links
 const T = () => SH.theme && AIR[SH.theme];
 const ACC = () => (T() ? T().accent : '#ffd08a');
 // Airline colours over the flight's own sky, so the card still carries the light of that flight
@@ -302,7 +303,7 @@ function html() {
   if (!SH.picked && R()) { const now = Date.now(), r = R(); SH.tpl = now < r.dep ? 'before' : now > r.dep + r.mins * 6e4 ? 'after' : 'depart'; }
   return `<h2 id="sheet-title">Share your flight</h2><p class="lead">For your story or WhatsApp status. Painted in your flight's own sky.</p>
   <div class="chips scrollx">${TPLS.map(([k, t]) => `<button type="button" class="pill" data-tpl="${k}" aria-pressed="${SH.tpl === k}">${t}</button>`).join('')}</div>
-  <div class="chips scrollx styles" role="group" aria-label="Card style"><button type="button" class="pill small" data-th="" aria-pressed="${!SH.theme}">Jharokha</button>${Object.entries(AIR).map(([k, a]) => `<button type="button" class="pill small" data-th="${k}" aria-pressed="${SH.theme === k}"><i class="sw" style="background:${a.c1}"></i>${esc(a.name)}</button>`).join('')}</div>
+  ${SHOWAIR ? `<div class="chips scrollx styles" role="group" aria-label="Card style"><button type="button" class="pill small" data-th="" aria-pressed="${!SH.theme}">Jharokha</button>${Object.entries(AIR).map(([k, a]) => `<button type="button" class="pill small" data-th="${k}" aria-pressed="${SH.theme === k}"><i class="sw" style="background:${a.c1}"></i>${esc(a.name)}</button>`).join('')}</div>` : ''}
   <div class="studio"><canvas id="card" width="${W}" height="${H}" aria-label="Story card preview"></canvas>
   <div class="studio-side">
     <div id="photo-ctl" class="${['photo', 'after'].includes(SH.tpl) ? '' : 'hidden'}"><label class="filebtn">Choose photo<input type="file" id="photo" accept="image/*"></label><p class="src">Move the flight slider to when you took it.</p></div>

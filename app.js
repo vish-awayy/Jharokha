@@ -68,7 +68,7 @@ function fillForm() {
   $('#fn-fields').classList.toggle('hidden', state.useRoute); $('#route-fields').classList.toggle('hidden', !state.useRoute);
   $('#toggle-route').textContent = state.useRoute ? 'Use a flight number instead' : 'No flight number? Enter the route';
   renderRecent();
-  document.querySelectorAll('#modes [data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === state.mode));
+  document.querySelectorAll('#modes [data-mode], #want [data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === state.mode));
 }
 fillForm();
 function autocomplete(k) {
@@ -108,6 +108,8 @@ $('#toggle-route').addEventListener('click', () => { state.useRoute = !state.use
 $('#time').addEventListener('change', e => state.time = e.target.value || '12:00');
 $('#ac').addEventListener('change', e => state.ac = e.target.value);
 document.querySelectorAll('#modes [data-mode]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.mode)));
+// On the home screen the choice only prepares the search; on a result it re-picks the seat
+document.querySelectorAll('#want [data-mode]').forEach(b => b.addEventListener('click', () => { state.mode = b.dataset.mode; document.querySelectorAll('#want [data-mode]').forEach(x => x.setAttribute('aria-pressed', x === b)); store.set('form', Object.assign(store.get('form') || {}, { mode: state.mode })); }));
 function setMode(m) { state.mode = m; fillForm(); store.set('form', Object.assign(store.get('form') || {}, { mode: m })); if (run) { run = compute(state.delay); base = compute(0); state.minute = startMinute(run); renderResult(); } }
 // Open the scrubber on the moment that matters, else the first daylight minute
 function startMinute(r) { if (r.pick.at != null) return r.pick.at; const i = r.pts.findIndex(p => p.up); return i >= 0 ? i : Math.min(30, r.mins); }
